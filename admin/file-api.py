@@ -60,9 +60,15 @@ class ForgeWebHandler(BaseHTTPRequestHandler):
         )
         repo_root = os.path.dirname(forge_web_dir)
 
-        # GitHub Pages branch deploys expect site content in `docs/`.
-        # Always use `docs/` as the website root (create it if missing).
-        self.website_root = os.path.join(repo_root, 'docs')
+        # Allow WEBSITE_ROOT env var to override the default docs/ folder.
+        # Set WEBSITE_ROOT=.. in ForgeWeb/.env to manage content in the repo root.
+        website_root_env = os.getenv('WEBSITE_ROOT', '').strip()
+        if website_root_env:
+            self.website_root = os.path.abspath(os.path.join(forge_web_dir, website_root_env))
+        else:
+            # GitHub Pages branch deploys expect site content in `docs/`.
+            # Always use `docs/` as the website root (create it if missing).
+            self.website_root = os.path.join(repo_root, 'docs')
         os.makedirs(self.website_root, exist_ok=True)
 
         # Create expected docs subdirectories if they are missing

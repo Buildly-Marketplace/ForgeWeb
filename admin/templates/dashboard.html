@@ -121,4 +121,55 @@
         </li>
     </ol>
 </div>
+
+<!-- Site Preview Panel -->
+<div class="mt-8 bg-white rounded-lg shadow-sm border border-admin-primary">
+    <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+        <h2 class="text-xl font-bold text-gray-900">Site Preview</h2>
+        <div class="flex items-center space-x-3">
+            <select id="preview-page-select" onchange="updatePreviewPage()"
+                class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-admin-primary">
+                <option value="/">Home</option>
+                <option value="/ecosystem.html">Ecosystem</option>
+                <option value="/firstcityfoundry.html">FirstCityFoundry</option>
+                <option value="/startupgrind.html">StartupGrind PDX</option>
+                <option value="/labs.html">Labs</option>
+                <option value="/pricing.html">Pricing</option>
+                <option value="/use-cases.html">Use Cases</option>
+                <option value="/articles.html">Articles</option>
+                <option value="/team.html">Team</option>
+                <option value="/rad-core.html">RAD Core</option>
+            </select>
+            <button onclick="reloadPreview()"
+                class="px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm">
+                🔄 Reload
+            </button>
+            <a id="preview-open-tab" href="/" target="_blank"
+                class="px-3 py-1.5 bg-admin-primary text-white rounded-lg hover:bg-admin-secondary transition-colors text-sm">
+                ↗ Open Tab
+            </a>
+        </div>
+    </div>
+    <div class="p-0 rounded-b-lg overflow-hidden bg-gray-50">
+        <iframe id="site-preview-iframe"
+            src="/"
+            class="w-full border-0 rounded-b-lg"
+            style="height: 620px;"
+            title="Site Preview">
+        </iframe>
+    </div>
+</div>
+
+<script>
+function updatePreviewPage() {
+    const sel = document.getElementById('preview-page-select');
+    const url = sel.value;
+    document.getElementById('site-preview-iframe').src = url;
+    document.getElementById('preview-open-tab').href = url;
+}
+function reloadPreview() {
+    const iframe = document.getElementById('site-preview-iframe');
+    iframe.src = iframe.src;
+}
+</script>
 {% endblock %}

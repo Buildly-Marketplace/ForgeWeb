@@ -33,11 +33,12 @@
         <aside class="w-64 bg-gradient-to-b from-admin-primary to-admin-secondary text-white flex-shrink-0">
             <div class="p-6">
                 <div class="flex items-center space-x-3 mb-8">
-                    <div class="w-10 h-10 bg-admin-accent rounded-lg flex items-center justify-center">
-                        <span class="text-white font-bold text-xl">FW</span>
+                    <img src="/media/buildly-logo.svg" alt="Buildly" class="w-10 h-10 object-contain" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+                    <div class="w-10 h-10 bg-admin-accent rounded-lg items-center justify-center" style="display:none">
+                        <span class="text-white font-bold text-xl">B</span>
                     </div>
                     <div>
-                        <h1 class="text-lg font-bold">{{ site_name | default('ForgeWeb') }}</h1>
+                        <h1 class="text-lg font-bold">{{ site_name | default('Buildly') }}</h1>
                         <p class="text-xs text-blue-200">Admin Panel</p>
                     </div>
                 </div>
@@ -98,7 +99,7 @@
                         <span>👁️</span>
                         <span>Preview Site</span>
                     </a>
-                    <a href="/devdocs/" target="_blank" class="flex items-center space-x-3 px-4 py-3 rounded-lg hover:bg-white hover:bg-opacity-10 transition-colors text-sm">
+                    <a href="https://docs.buildly.io" target="_blank" class="flex items-center space-x-3 px-4 py-3 rounded-lg hover:bg-white hover:bg-opacity-10 transition-colors text-sm">
                         <span>📚</span>
                         <span>Documentation</span>
                     </a>
@@ -134,7 +135,7 @@
                     <div>
                         <span>ForgeWeb v1.0.0</span>
                         <span class="mx-2">•</span>
-                        <span>Powered by <a href="https://buildly.io" class="text-admin-primary hover:underline">Buildly</a></span>
+                        <span>Powered by <a href="https://buildly.io" class="text-admin-primary hover:underline" target="_blank">Buildly</a></span>
                     </div>
                     <div id="save-status" class="text-gray-500">
                         <!-- Save status updates here -->
