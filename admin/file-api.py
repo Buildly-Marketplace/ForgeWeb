@@ -522,6 +522,15 @@ Thumbs.db
                 self.send_json_error(400, 'No file provided')
                 return
 
+            target_dir_field = fs['target_dir'] if 'target_dir' in fs else None
+            target_dir = target_dir_field.value if target_dir_field is not None else 'assets/uploads'
+            target_dir = self.clean_path((target_dir or 'assets/uploads').strip())
+            if not target_dir:
+                target_dir = 'assets/uploads'
+            if target_dir.startswith('assets/') is False:
+                self.send_json_error(400, 'Uploads must stay inside assets/')
+                return
+
             # Sanitize filename
             original = os.path.basename(file_item.filename)
             safe_name = original.replace(' ', '_')
@@ -536,7 +545,7 @@ Thumbs.db
                 self.send_json_error(400, f'File type {ext} not allowed')
                 return
 
-            upload_dir = os.path.join(self.website_root, 'assets', 'uploads')
+            upload_dir = os.path.join(self.website_root, target_dir)
             os.makedirs(upload_dir, exist_ok=True)
 
             dest = os.path.join(upload_dir, safe_name)
@@ -550,7 +559,7 @@ Thumbs.db
             with open(dest, 'wb') as f:
                 f.write(file_data)
 
-            rel_path = f'assets/uploads/{safe_name}'
+            rel_path = f'{target_dir}/{safe_name}'
 
             # Track in database
             if db:

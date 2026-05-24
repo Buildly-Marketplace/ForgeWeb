@@ -50,6 +50,53 @@
     </section>
   </div>
 
+  <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-6">
+    <div>
+      <h3 class="text-lg font-semibold text-gray-900">Dish Images & Associations</h3>
+      <p class="text-sm text-gray-600 mt-1">Managed file: assets/data/dish-map.json. This mapping is consumed by the website and iOS app JSON flow.</p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="space-y-3">
+        <h4 class="font-medium text-gray-900">Add Existing Image Path</h4>
+        <form id="dish-asset-form" class="grid grid-cols-1 md:grid-cols-3 gap-2">
+          <input id="dish-asset-id" type="text" placeholder="asset id (e.g. meal-cat-25)" class="px-3 py-2 border border-gray-300 rounded-lg text-sm" required>
+          <input id="dish-asset-path" type="text" placeholder="assets/images/dishes/meal-cat-25.png" class="px-3 py-2 border border-gray-300 rounded-lg text-sm md:col-span-2" required>
+          <select id="dish-asset-category" class="px-3 py-2 border border-gray-300 rounded-lg text-sm"></select>
+          <button class="px-3 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 text-sm" type="submit">Add Asset</button>
+        </form>
+
+        <h4 class="font-medium text-gray-900 pt-2">Upload New Image</h4>
+        <form id="dish-upload-form" class="grid grid-cols-1 md:grid-cols-3 gap-2">
+          <input id="dish-upload-file" type="file" accept=".png,.jpg,.jpeg,.webp,.gif,.svg" class="px-3 py-2 border border-gray-300 rounded-lg text-sm md:col-span-2" required>
+          <input id="dish-upload-id" type="text" placeholder="asset id (optional)" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+          <select id="dish-upload-category" class="px-3 py-2 border border-gray-300 rounded-lg text-sm"></select>
+          <button class="px-3 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-sm" type="submit">Upload + Add</button>
+        </form>
+      </div>
+
+      <div>
+        <h4 class="font-medium text-gray-900 mb-2">Registered Dish Assets</h4>
+        <div id="dish-assets-list" class="space-y-2 max-h-72 overflow-auto"></div>
+      </div>
+    </div>
+
+    <div>
+      <h4 class="font-medium text-gray-900 mb-2">Category Association Pools</h4>
+      <p class="text-xs text-gray-500 mb-3">Enter comma-separated asset IDs for each category. Rotation uses this order.</p>
+      <div id="dish-category-pools" class="space-y-3"></div>
+    </div>
+
+    <div>
+      <h4 class="font-medium text-gray-900 mb-2">Meal Image Overrides</h4>
+      <p class="text-xs text-gray-500 mb-2">Optional JSON object: meal_id to asset_id.</p>
+      <textarea id="dish-overrides-json" rows="6" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono" placeholder='{"meal_salmon-tamari-rice-bowl":"meal-cat-13"}'></textarea>
+      <div class="mt-2">
+        <button id="dish-overrides-apply" class="px-3 py-2 rounded-lg bg-gray-700 text-white hover:bg-gray-800 text-sm" type="button">Apply Overrides JSON</button>
+      </div>
+    </div>
+  </section>
+
   <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
     <div class="flex flex-wrap gap-2 justify-between items-center mb-4">
       <h3 class="text-lg font-semibold text-gray-900">Meals</h3>
@@ -90,6 +137,7 @@
 {% block extra_scripts %}
 <script>
 let menuData = null;
+let dishMapData = null;
 
 function slugify(value) {
   return (value || "")
@@ -116,22 +164,197 @@ function defaultMenuData() {
   };
 }
 
+function defaultDishMapData() {
+  return {
+    version: "1.0.0",
+    assets: [],
+    categoryPools: { default: [] },
+    mealImageOverrides: {}
+  };
+}
+
+function ensureDishMapShape() {
+  if (!dishMapData || typeof dishMapData !== 'object') {
+    dishMapData = defaultDishMapData();
+  }
+  dishMapData.assets = Array.isArray(dishMapData.assets) ? dishMapData.assets : [];
+  dishMapData.categoryPools = (dishMapData.categoryPools && typeof dishMapData.categoryPools === 'object') ? dishMapData.categoryPools : { default: [] };
+  dishMapData.mealImageOverrides = (dishMapData.mealImageOverrides && typeof dishMapData.mealImageOverrides === 'object') ? dishMapData.mealImageOverrides : {};
+  dishMapData.categoryPools.default = Array.isArray(dishMapData.categoryPools.default) ? dishMapData.categoryPools.default : [];
+}
+
+function syncDishCategories() {
+  ensureDishMapShape();
+  const categoryIds = new Set((menuData.categories || []).map(c => c.id));
+  categoryIds.forEach((id) => {
+    if (!Array.isArray(dishMapData.categoryPools[id])) {
+      dishMapData.categoryPools[id] = [];
+    }
+  });
+}
+
+function fillCategorySelect(selectId, includeNoneLabel = 'No category') {
+  const el = document.getElementById(selectId);
+  if (!el) return;
+  const options = ['<option value="">' + includeNoneLabel + '</option>']
+    .concat((menuData.categories || []).map(c => `<option value="${c.id}">${c.name}</option>`));
+  el.innerHTML = options.join('');
+}
+
+function toAssetId(value) {
+  return slugify(value).replace(/(^-|-$)/g, '');
+}
+
+function setCategoryPoolFromInput(categoryId, raw) {
+  ensureDishMapShape();
+  dishMapData.categoryPools[categoryId] = raw
+    .split(',')
+    .map(v => v.trim())
+    .filter(Boolean);
+}
+
+function renderDishAssets() {
+  ensureDishMapShape();
+  const wrap = document.getElementById('dish-assets-list');
+  if (!dishMapData.assets.length) {
+    wrap.innerHTML = '<p class="text-sm text-gray-500">No dish assets yet.</p>';
+  } else {
+    wrap.innerHTML = dishMapData.assets.map((a, idx) => `
+      <div class="flex items-center justify-between border border-gray-200 rounded-lg p-2 gap-2">
+        <div class="min-w-0">
+          <p class="text-sm font-medium text-gray-900 truncate">${a.id || ''}</p>
+          <p class="text-xs text-gray-500 truncate">${a.image || ''}</p>
+        </div>
+        <button data-del-asset="${idx}" class="px-2 py-1 text-xs rounded bg-red-100 text-red-700 hover:bg-red-200">Delete</button>
+      </div>
+    `).join('');
+  }
+
+  wrap.querySelectorAll('[data-del-asset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.delAsset);
+      const asset = dishMapData.assets[idx];
+      dishMapData.assets.splice(idx, 1);
+      Object.keys(dishMapData.categoryPools || {}).forEach((categoryId) => {
+        dishMapData.categoryPools[categoryId] = (dishMapData.categoryPools[categoryId] || []).filter(id => id !== asset.id);
+      });
+      Object.keys(dishMapData.mealImageOverrides || {}).forEach((mealId) => {
+        if (dishMapData.mealImageOverrides[mealId] === asset.id) {
+          delete dishMapData.mealImageOverrides[mealId];
+        }
+      });
+      renderDishAssociations();
+      setStatus(`Deleted dish asset ${asset.id}.`, 'success');
+    });
+  });
+}
+
+function renderDishAssociations() {
+  ensureDishMapShape();
+  syncDishCategories();
+  fillCategorySelect('dish-asset-category');
+  fillCategorySelect('dish-upload-category');
+  renderDishAssets();
+
+  const wrap = document.getElementById('dish-category-pools');
+  const categories = menuData.categories || [];
+  const rows = categories.map(c => {
+    const value = (dishMapData.categoryPools[c.id] || []).join(', ');
+    return `
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
+        <label class="text-sm text-gray-700 md:col-span-1">${c.name} <span class="text-xs text-gray-400">(${c.id})</span></label>
+        <input data-category-pool="${c.id}" type="text" value="${value}" class="px-3 py-2 border border-gray-300 rounded-lg text-sm md:col-span-3" placeholder="meal-cat-01, meal-cat-02">
+      </div>
+    `;
+  });
+  const defaultValue = (dishMapData.categoryPools.default || []).join(', ');
+  rows.push(`
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
+      <label class="text-sm text-gray-700 md:col-span-1">Default Pool</label>
+      <input data-category-pool="default" type="text" value="${defaultValue}" class="px-3 py-2 border border-gray-300 rounded-lg text-sm md:col-span-3" placeholder="meal-cat-01, meal-cat-03">
+    </div>
+  `);
+  wrap.innerHTML = rows.join('');
+
+  wrap.querySelectorAll('[data-category-pool]').forEach(input => {
+    input.addEventListener('change', () => {
+      setCategoryPoolFromInput(input.dataset.categoryPool, input.value || '');
+      setStatus(`Updated pool for ${input.dataset.categoryPool}.`, 'success');
+    });
+  });
+
+  document.getElementById('dish-overrides-json').value = JSON.stringify(dishMapData.mealImageOverrides || {}, null, 2);
+}
+
+function addDishAsset(assetId, imagePath, categoryId = '') {
+  ensureDishMapShape();
+  const id = (assetId || '').trim();
+  const image = (imagePath || '').trim();
+  if (!id || !image) {
+    throw new Error('Asset id and image path are required');
+  }
+
+  if (dishMapData.assets.some(a => a.id === id)) {
+    throw new Error('Dish asset id already exists');
+  }
+
+  dishMapData.assets.push({ id, image });
+  if (categoryId) {
+    if (!Array.isArray(dishMapData.categoryPools[categoryId])) {
+      dishMapData.categoryPools[categoryId] = [];
+    }
+    dishMapData.categoryPools[categoryId].push(id);
+  }
+}
+
+async function uploadDishImage(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('target_dir', 'assets/images/dishes');
+
+  const response = await fetch('/api/upload', {
+    method: 'POST',
+    body: formData
+  });
+  const payload = await response.json();
+  if (!response.ok || !payload.success) {
+    throw new Error(payload.error || payload.message || 'Upload failed');
+  }
+  return payload.path;
+}
+
 async function loadData() {
   try {
-    const response = await fetch('/api/load-file?file=assets/data/menu-content.json');
-    if (!response.ok) {
+    const [menuResponse, dishMapResponse] = await Promise.all([
+      fetch('/api/load-file?file=assets/data/menu-content.json'),
+      fetch('/api/load-file?file=assets/data/dish-map.json')
+    ]);
+
+    if (menuResponse.ok) {
+      const payload = await menuResponse.json();
+      menuData = JSON.parse(payload.content);
+    } else {
       menuData = defaultMenuData();
-      renderAll();
-      setStatus('No existing menu-content.json found. Starting fresh.');
+    }
+
+    if (dishMapResponse.ok) {
+      const payload = await dishMapResponse.json();
+      dishMapData = JSON.parse(payload.content);
+    } else {
+      dishMapData = defaultDishMapData();
+    }
+
+    renderAll();
+
+    if (!menuResponse.ok) {
+      setStatus('No existing menu-content.json found. Started with defaults.', 'info');
       return;
     }
-    const payload = await response.json();
-    menuData = JSON.parse(payload.content);
-    renderAll();
-    setStatus('Loaded menu data.');
+    setStatus(dishMapResponse.ok ? 'Loaded menu and dish mapping data.' : 'Loaded menu data. dish-map.json not found; using defaults.');
   } catch (error) {
     console.error(error);
     menuData = defaultMenuData();
+    dishMapData = defaultDishMapData();
     renderAll();
     setStatus('Failed to load data. Starting with empty structure.', 'error');
   }
@@ -166,6 +389,9 @@ function renderCategories() {
       const deleted = menuData.categories[idx];
       menuData.categories.splice(idx, 1);
       menuData.meals = (menuData.meals || []).filter(m => m.category !== deleted.id);
+      if (dishMapData?.categoryPools) {
+        delete dishMapData.categoryPools[deleted.id];
+      }
       renderAll();
       setStatus(`Deleted category ${deleted.name} and its meals.`, 'success');
     });
@@ -245,9 +471,12 @@ function renderAll() {
   menuData.meals = menuData.meals || [];
   menuData.sproutSayings = menuData.sproutSayings || [];
   menuData.welcomeMessages = menuData.welcomeMessages || [];
+  ensureDishMapShape();
+  syncDishCategories();
 
   renderCategories();
   renderCategorySelect();
+  renderDishAssociations();
   renderMeals();
   renderStringList('saying-list', menuData.sproutSayings, 'delSaying');
   renderStringList('welcome-list', menuData.welcomeMessages, 'delWelcome');
@@ -267,10 +496,10 @@ function renderAll() {
   });
 }
 
-async function saveData() {
+async function saveJsonFile(path, data) {
   const payload = {
-    path: 'assets/data/menu-content.json',
-    content: JSON.stringify(menuData, null, 2)
+    path,
+    content: JSON.stringify(data, null, 2)
   };
 
   const response = await fetch('/api/save-file', {
@@ -279,7 +508,12 @@ async function saveData() {
     body: JSON.stringify(payload)
   });
 
-  if (!response.ok) throw new Error('Save failed');
+  if (!response.ok) throw new Error(`Save failed for ${path}`);
+}
+
+async function saveData() {
+  await saveJsonFile('assets/data/menu-content.json', menuData);
+  await saveJsonFile('assets/data/dish-map.json', dishMapData);
 }
 
 async function importSeed() {
@@ -305,7 +539,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('save-btn').addEventListener('click', async () => {
     try {
       await saveData();
-      setStatus('Saved menu-content.json successfully.', 'success');
+      setStatus('Saved menu-content.json and dish-map.json successfully.', 'success');
     } catch (error) {
       console.error(error);
       setStatus('Save failed. Check server logs.', 'error');
@@ -333,6 +567,9 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     menuData.categories.push({ id, name, description: `${name} meal ideas`, image: '', mealCount: 0 });
+    if (!Array.isArray(dishMapData.categoryPools[id])) {
+      dishMapData.categoryPools[id] = [];
+    }
     idInput.value = '';
     nameInput.value = '';
     renderAll();
@@ -389,6 +626,66 @@ document.addEventListener('DOMContentLoaded', () => {
     menuData.welcomeMessages.push(value);
     input.value = '';
     renderAll();
+  });
+
+  document.getElementById('dish-asset-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    try {
+      const idInput = document.getElementById('dish-asset-id');
+      const pathInput = document.getElementById('dish-asset-path');
+      const categoryInput = document.getElementById('dish-asset-category');
+      addDishAsset(idInput.value.trim(), pathInput.value.trim(), categoryInput.value || '');
+      idInput.value = '';
+      pathInput.value = '';
+      categoryInput.value = '';
+      renderDishAssociations();
+      setStatus('Added dish asset mapping.', 'success');
+    } catch (error) {
+      setStatus(error.message, 'error');
+    }
+  });
+
+  document.getElementById('dish-upload-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const fileInput = document.getElementById('dish-upload-file');
+      const idInput = document.getElementById('dish-upload-id');
+      const categoryInput = document.getElementById('dish-upload-category');
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) {
+        setStatus('Select an image file first.', 'error');
+        return;
+      }
+      setStatus('Uploading dish image...', 'info');
+      const imagePath = await uploadDishImage(file);
+      const providedId = (idInput.value || '').trim();
+      const fallbackId = toAssetId(file.name.replace(/\.[^.]+$/, ''));
+      const assetId = providedId || fallbackId;
+      addDishAsset(assetId, imagePath, categoryInput.value || '');
+
+      fileInput.value = '';
+      idInput.value = '';
+      categoryInput.value = '';
+      renderDishAssociations();
+      setStatus(`Uploaded and added ${assetId}.`, 'success');
+    } catch (error) {
+      console.error(error);
+      setStatus(error.message || 'Upload failed.', 'error');
+    }
+  });
+
+  document.getElementById('dish-overrides-apply').addEventListener('click', () => {
+    try {
+      const text = document.getElementById('dish-overrides-json').value.trim() || '{}';
+      const parsed = JSON.parse(text);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Overrides must be a JSON object');
+      }
+      dishMapData.mealImageOverrides = parsed;
+      setStatus('Applied meal image overrides JSON.', 'success');
+    } catch (error) {
+      setStatus(error.message, 'error');
+    }
   });
 });
 </script>
