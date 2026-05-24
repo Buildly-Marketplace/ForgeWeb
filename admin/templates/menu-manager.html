@@ -1,0 +1,395 @@
+{% extends "base.html" %}
+
+{% block title %}Meals & Sprout - ForgeWeb Admin{% endblock %}
+{% block page_id %}menu-manager{% endblock %}
+{% block page_title %}Meals & Sprout{% endblock %}
+{% block page_subtitle %}Manage categories, meal items, sayings, and welcome lines{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+    <div class="flex flex-wrap items-center gap-3 justify-between">
+      <div>
+        <h2 class="text-xl font-semibold text-gray-900">Menu Content Data</h2>
+        <p class="text-sm text-gray-600 mt-1">Data file: assets/data/menu-content.json</p>
+      </div>
+      <div class="flex gap-2">
+        <button id="import-seed-btn" class="px-4 py-2 rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors">Import XLSX Seed</button>
+        <button id="reload-btn" class="px-4 py-2 rounded-lg bg-gray-700 text-white hover:bg-gray-800 transition-colors">Reload</button>
+        <button id="save-btn" class="px-4 py-2 rounded-lg bg-admin-primary text-white hover:bg-admin-secondary transition-colors">Save Changes</button>
+      </div>
+    </div>
+    <p id="status" class="text-sm mt-3 text-gray-600">Loading menu data...</p>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <h3 class="text-lg font-semibold text-gray-900 mb-3">Categories</h3>
+      <form id="category-form" class="grid grid-cols-1 md:grid-cols-3 gap-2 mb-4">
+        <input id="category-id" type="text" placeholder="id (e.g. japanese-inspired)" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+        <input id="category-name" type="text" placeholder="Display name" class="px-3 py-2 border border-gray-300 rounded-lg text-sm" required>
+        <button class="px-3 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 text-sm" type="submit">Add Category</button>
+      </form>
+      <div id="category-list" class="space-y-2"></div>
+    </section>
+
+    <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <h3 class="text-lg font-semibold text-gray-900 mb-3">Sprout Sayings</h3>
+      <form id="saying-form" class="flex gap-2 mb-4">
+        <input id="saying-input" type="text" placeholder="Add a saying" class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm" required>
+        <button class="px-3 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 text-sm" type="submit">Add</button>
+      </form>
+      <div id="saying-list" class="space-y-2"></div>
+
+      <h3 class="text-lg font-semibold text-gray-900 mt-6 mb-3">Welcome Messages</h3>
+      <form id="welcome-form" class="flex gap-2 mb-4">
+        <input id="welcome-input" type="text" placeholder="Add welcome message" class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm" required>
+        <button class="px-3 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 text-sm" type="submit">Add</button>
+      </form>
+      <div id="welcome-list" class="space-y-2"></div>
+    </section>
+  </div>
+
+  <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+    <div class="flex flex-wrap gap-2 justify-between items-center mb-4">
+      <h3 class="text-lg font-semibold text-gray-900">Meals</h3>
+      <span class="text-sm text-gray-600" id="meal-count">0 meals</span>
+    </div>
+
+    <form id="meal-form" class="grid grid-cols-1 md:grid-cols-6 gap-2 mb-4">
+      <input id="meal-id" type="text" placeholder="meal id" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+      <input id="meal-name" type="text" placeholder="meal name" class="px-3 py-2 border border-gray-300 rounded-lg text-sm md:col-span-2" required>
+      <select id="meal-category" class="px-3 py-2 border border-gray-300 rounded-lg text-sm" required></select>
+      <input id="meal-type" type="text" placeholder="meal type" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+      <input id="meal-protein" type="text" placeholder="protein" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+      <input id="meal-plants" type="text" placeholder="plants (comma)" class="px-3 py-2 border border-gray-300 rounded-lg text-sm md:col-span-2">
+      <input id="meal-starch" type="text" placeholder="smart starch" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+      <input id="meal-flavor" type="text" placeholder="flavor / sauce" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+      <input id="meal-tags" type="text" placeholder="tags (comma)" class="px-3 py-2 border border-gray-300 rounded-lg text-sm md:col-span-2">
+      <button class="px-3 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 text-sm" type="submit">Add Meal</button>
+    </form>
+
+    <div class="overflow-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-left border-b border-gray-200">
+            <th class="py-2 pr-2">Name</th>
+            <th class="py-2 pr-2">Category</th>
+            <th class="py-2 pr-2">Type</th>
+            <th class="py-2 pr-2">Protein</th>
+            <th class="py-2 pr-2">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="meal-list"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let menuData = null;
+
+function slugify(value) {
+  return (value || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "item";
+}
+
+function setStatus(message, type = "info") {
+  const el = document.getElementById("status");
+  el.textContent = message;
+  el.className = `text-sm mt-3 ${type === "error" ? "text-red-600" : type === "success" ? "text-green-600" : "text-gray-600"}`;
+}
+
+function defaultMenuData() {
+  return {
+    version: "1.0.0",
+    seed: { source: "manual", importedAt: new Date().toISOString(), mealCount: 0 },
+    categories: [],
+    meals: [],
+    sproutSayings: [],
+    welcomeMessages: []
+  };
+}
+
+async function loadData() {
+  try {
+    const response = await fetch('/api/load-file?file=assets/data/menu-content.json');
+    if (!response.ok) {
+      menuData = defaultMenuData();
+      renderAll();
+      setStatus('No existing menu-content.json found. Starting fresh.');
+      return;
+    }
+    const payload = await response.json();
+    menuData = JSON.parse(payload.content);
+    renderAll();
+    setStatus('Loaded menu data.');
+  } catch (error) {
+    console.error(error);
+    menuData = defaultMenuData();
+    renderAll();
+    setStatus('Failed to load data. Starting with empty structure.', 'error');
+  }
+}
+
+function renderCategorySelect() {
+  const select = document.getElementById('meal-category');
+  const categories = menuData.categories || [];
+  select.innerHTML = categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+}
+
+function renderCategories() {
+  const wrap = document.getElementById('category-list');
+  const categories = menuData.categories || [];
+  if (!categories.length) {
+    wrap.innerHTML = '<p class="text-sm text-gray-500">No categories yet.</p>';
+    return;
+  }
+  wrap.innerHTML = categories.map((c, idx) => `
+    <div class="flex items-center justify-between border border-gray-200 rounded-lg p-2">
+      <div>
+        <p class="font-medium text-gray-900">${c.name}</p>
+        <p class="text-xs text-gray-500">${c.id}</p>
+      </div>
+      <button data-del-category="${idx}" class="px-2 py-1 text-xs rounded bg-red-100 text-red-700 hover:bg-red-200">Delete</button>
+    </div>
+  `).join('');
+
+  wrap.querySelectorAll('[data-del-category]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.delCategory);
+      const deleted = menuData.categories[idx];
+      menuData.categories.splice(idx, 1);
+      menuData.meals = (menuData.meals || []).filter(m => m.category !== deleted.id);
+      renderAll();
+      setStatus(`Deleted category ${deleted.name} and its meals.`, 'success');
+    });
+  });
+}
+
+function renderStringList(containerId, values, deleteAttr) {
+  const wrap = document.getElementById(containerId);
+  if (!values.length) {
+    wrap.innerHTML = '<p class="text-sm text-gray-500">No entries yet.</p>';
+    return;
+  }
+  wrap.innerHTML = values.map((v, idx) => `
+    <div class="flex items-center justify-between border border-gray-200 rounded-lg p-2 gap-2">
+      <p class="text-sm text-gray-800">${v}</p>
+      <button data-${deleteAttr}="${idx}" class="px-2 py-1 text-xs rounded bg-red-100 text-red-700 hover:bg-red-200">Delete</button>
+    </div>
+  `).join('');
+}
+
+function renderMeals() {
+  const tbody = document.getElementById('meal-list');
+  const meals = menuData.meals || [];
+  document.getElementById('meal-count').textContent = `${meals.length} meals`;
+  if (!meals.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-gray-500">No meals yet.</td></tr>';
+    return;
+  }
+
+  const categoryById = Object.fromEntries((menuData.categories || []).map(c => [c.id, c.name]));
+  tbody.innerHTML = meals.map((m, idx) => `
+    <tr class="border-b border-gray-100">
+      <td class="py-2 pr-2">${m.name || ''}</td>
+      <td class="py-2 pr-2">${categoryById[m.category] || m.category || ''}</td>
+      <td class="py-2 pr-2">${m.mealType || ''}</td>
+      <td class="py-2 pr-2">${m.protein || ''}</td>
+      <td class="py-2 pr-2">
+        <button data-edit-meal="${idx}" class="px-2 py-1 text-xs rounded bg-blue-100 text-blue-700 hover:bg-blue-200 mr-1">Edit</button>
+        <button data-del-meal="${idx}" class="px-2 py-1 text-xs rounded bg-red-100 text-red-700 hover:bg-red-200">Delete</button>
+      </td>
+    </tr>
+  `).join('');
+
+  tbody.querySelectorAll('[data-del-meal]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.delMeal);
+      const item = menuData.meals[idx];
+      menuData.meals.splice(idx, 1);
+      renderMeals();
+      setStatus(`Deleted meal ${item.name}.`, 'success');
+    });
+  });
+
+  tbody.querySelectorAll('[data-edit-meal]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.editMeal);
+      const meal = menuData.meals[idx];
+      meal._editIndex = idx;
+      document.getElementById('meal-id').value = meal.id || '';
+      document.getElementById('meal-name').value = meal.name || '';
+      document.getElementById('meal-category').value = meal.category || '';
+      document.getElementById('meal-type').value = meal.mealType || '';
+      document.getElementById('meal-protein').value = meal.protein || '';
+      document.getElementById('meal-plants').value = (meal.plants || []).join(', ');
+      document.getElementById('meal-starch').value = meal.smartStarch || '';
+      document.getElementById('meal-flavor').value = meal.flavor || '';
+      document.getElementById('meal-tags').value = (meal.tags || []).join(', ');
+      document.getElementById('meal-form').dataset.editIndex = String(idx);
+      setStatus(`Editing meal ${meal.name}. Save to apply changes.`);
+    });
+  });
+}
+
+function renderAll() {
+  if (!menuData) return;
+  menuData.categories = menuData.categories || [];
+  menuData.meals = menuData.meals || [];
+  menuData.sproutSayings = menuData.sproutSayings || [];
+  menuData.welcomeMessages = menuData.welcomeMessages || [];
+
+  renderCategories();
+  renderCategorySelect();
+  renderMeals();
+  renderStringList('saying-list', menuData.sproutSayings, 'delSaying');
+  renderStringList('welcome-list', menuData.welcomeMessages, 'delWelcome');
+
+  document.querySelectorAll('[data-delSaying]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      menuData.sproutSayings.splice(Number(btn.dataset.delSaying), 1);
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll('[data-delWelcome]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      menuData.welcomeMessages.splice(Number(btn.dataset.delWelcome), 1);
+      renderAll();
+    });
+  });
+}
+
+async function saveData() {
+  const payload = {
+    path: 'assets/data/menu-content.json',
+    content: JSON.stringify(menuData, null, 2)
+  };
+
+  const response = await fetch('/api/save-file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+  if (!response.ok) throw new Error('Save failed');
+}
+
+async function importSeed() {
+  setStatus('Importing seed workbook...', 'info');
+  const response = await fetch('/api/menu/import-seed', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ seed_file: 'washoku_plus_100_meals_seed.xlsx' })
+  });
+  const payload = await response.json();
+  if (!response.ok || !payload.success) {
+    throw new Error(payload.error || payload.message || 'Import failed');
+  }
+  setStatus(`Imported ${payload.meal_count} meals from XLSX.`, 'success');
+  await loadData();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadData();
+
+  document.getElementById('reload-btn').addEventListener('click', loadData);
+
+  document.getElementById('save-btn').addEventListener('click', async () => {
+    try {
+      await saveData();
+      setStatus('Saved menu-content.json successfully.', 'success');
+    } catch (error) {
+      console.error(error);
+      setStatus('Save failed. Check server logs.', 'error');
+    }
+  });
+
+  document.getElementById('import-seed-btn').addEventListener('click', async () => {
+    try {
+      await importSeed();
+    } catch (error) {
+      console.error(error);
+      setStatus(error.message, 'error');
+    }
+  });
+
+  document.getElementById('category-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const idInput = document.getElementById('category-id');
+    const nameInput = document.getElementById('category-name');
+    const id = idInput.value.trim() || slugify(nameInput.value);
+    const name = nameInput.value.trim();
+    if (!name) return;
+    if ((menuData.categories || []).some(c => c.id === id)) {
+      setStatus('Category id already exists.', 'error');
+      return;
+    }
+    menuData.categories.push({ id, name, description: `${name} meal ideas`, image: '', mealCount: 0 });
+    idInput.value = '';
+    nameInput.value = '';
+    renderAll();
+    setStatus(`Added category ${name}.`, 'success');
+  });
+
+  document.getElementById('meal-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const editIndex = form.dataset.editIndex;
+
+    const meal = {
+      id: document.getElementById('meal-id').value.trim() || slugify(document.getElementById('meal-name').value),
+      name: document.getElementById('meal-name').value.trim(),
+      category: document.getElementById('meal-category').value,
+      cuisine: document.getElementById('meal-category').selectedOptions[0]?.textContent || '',
+      mealType: document.getElementById('meal-type').value.trim(),
+      protein: document.getElementById('meal-protein').value.trim(),
+      plants: document.getElementById('meal-plants').value.split(',').map(v => v.trim()).filter(Boolean),
+      smartStarch: document.getElementById('meal-starch').value.trim(),
+      flavor: document.getElementById('meal-flavor').value.trim(),
+      tags: document.getElementById('meal-tags').value.split(',').map(v => v.trim()).filter(Boolean),
+      image: ''
+    };
+
+    if (editIndex !== undefined) {
+      menuData.meals[Number(editIndex)] = { ...menuData.meals[Number(editIndex)], ...meal };
+      delete form.dataset.editIndex;
+      setStatus(`Updated meal ${meal.name}.`, 'success');
+    } else {
+      menuData.meals.push(meal);
+      setStatus(`Added meal ${meal.name}.`, 'success');
+    }
+
+    form.reset();
+    renderAll();
+  });
+
+  document.getElementById('saying-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('saying-input');
+    const value = input.value.trim();
+    if (!value) return;
+    menuData.sproutSayings.push(value);
+    input.value = '';
+    renderAll();
+  });
+
+  document.getElementById('welcome-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('welcome-input');
+    const value = input.value.trim();
+    if (!value) return;
+    menuData.welcomeMessages.push(value);
+    input.value = '';
+    renderAll();
+  });
+});
+</script>
+{% endblock %}

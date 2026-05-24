@@ -9,12 +9,15 @@ import os
 import sys
 import shutil
 import subprocess
+import re
 from http.server import HTTPServer, SimpleHTTPRequestHandler, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 from datetime import datetime
 import threading
 import argparse
 from pathlib import Path
+import zipfile
+import xml.etree.ElementTree as ET
 from jinja2 import Environment, FileSystemLoader, TemplateNotFound
 
 # Import database
@@ -246,6 +249,8 @@ Thumbs.db
             self.handle_social_accounts()
         elif self.path == '/api/settings':
             self.handle_settings()
+        elif self.path == '/api/menu/import-seed':
+            self.handle_menu_import_seed()
         elif self.path == '/api/import-html':
             self.handle_html_import()
         elif self.path == '/api/navigation':
@@ -308,6 +313,7 @@ Thumbs.db
             'page-editor.html': 'page-editor.html',
             'editor.html': 'editor.html',
             'articles-manager.html': 'articles-manager.html',
+            'menu-manager.html': 'menu-manager.html',
             'html-import.html': 'html-import.html',
             'media-library.html': 'media-library.html',
             'settings.html': 'settings.html',
@@ -2104,6 +2110,229 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
         except Exception as e:
             print(f"Error saving settings: {e}")
             self.send_json_error(500, str(e))
+
+    def handle_menu_import_seed(self):
+        """Import XLSX seed data into docs/assets/data/menu-content.json"""
+        try:
+            content_length = int(self.headers.get('Content-Length', 0))
+            body = json.loads(self.rfile.read(content_length).decode('utf-8')) if content_length else {}
+            seed_file = (body.get('seed_file') or 'washoku_plus_100_meals_seed.xlsx').strip()
+
+            if '..' in seed_file or seed_file.startswith('/'):
+                self.send_json_error(400, 'Invalid seed file path')
+                return
+
+            repo_root = os.path.dirname(os.path.dirname(self.admin_dir))
+            candidates = [
+                os.path.join(repo_root, seed_file),
+                os.path.join(self.website_root, seed_file),
+                os.path.join(self.website_root, 'assets', 'uploads', os.path.basename(seed_file)),
+            ]
+
+            xlsx_path = next((p for p in candidates if os.path.exists(p) and os.path.isfile(p)), None)
+            if not xlsx_path:
+                self.send_json_error(404, f'Seed file not found: {seed_file}')
+                return
+
+            payload = self.build_menu_content_from_xlsx(xlsx_path)
+            out_path = os.path.join(self.website_root, 'assets', 'data', 'menu-content.json')
+            os.makedirs(os.path.dirname(out_path), exist_ok=True)
+            with open(out_path, 'w', encoding='utf-8') as f:
+                json.dump(payload, f, indent=2)
+
+            self.send_json_response({
+                'success': True,
+                'message': 'Menu seed imported successfully',
+                'path': 'assets/data/menu-content.json',
+                'meal_count': len(payload.get('meals', [])),
+                'category_count': len(payload.get('categories', []))
+            })
+        except Exception as e:
+            print(f"Error importing menu seed: {e}")
+            self.send_json_error(500, str(e))
+
+    def slugify_text(self, value):
+        text = (value or '').strip().lower()
+        text = re.sub(r'[^a-z0-9]+', '-', text)
+        return text.strip('-') or 'uncategorized'
+
+    def infer_menu_category(self, meal_name, meal_type, cuisine):
+        """Infer a visual-friendly category from meal text."""
+        text = f"{meal_name or ''} {meal_type or ''} {cuisine or ''}".lower()
+
+        rules = [
+            ('bowls', ['bowl', 'rice bowl', 'grain bowl']),
+            ('wraps-and-rolls', ['wrap', 'burrito', 'roll', 'hand roll']),
+            ('soups-and-noodles', ['soup', 'broth', 'ramen', 'udon', 'noodle']),
+            ('salads', ['salad']),
+            ('sandwiches', ['sandwich', 'toastie', 'toast']),
+            ('burgers', ['burger', 'slider']),
+            ('pizza', ['pizza', 'flatbread']),
+            ('sushi-and-rice', ['sushi', 'onigiri', 'nigiri', 'maki']),
+            ('plates-and-bento', ['plate', 'bento', 'platter'])
+        ]
+
+        for category_id, keywords in rules:
+            if any(keyword in text for keyword in keywords):
+                return category_id
+
+        return 'global-favorites'
+
+    def build_menu_content_from_xlsx(self, xlsx_path):
+        """Convert XLSX meal seed into menu-content payload."""
+        ns = {'a': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+        rel_ns = '{http://schemas.openxmlformats.org/package/2006/relationships}'
+
+        with zipfile.ZipFile(xlsx_path) as archive:
+            workbook = ET.fromstring(archive.read('xl/workbook.xml'))
+            rels = ET.fromstring(archive.read('xl/_rels/workbook.xml.rels'))
+            rel_map = {r.attrib['Id']: r.attrib['Target'] for r in rels.findall(f'{rel_ns}Relationship')}
+
+            sheets = {}
+            for sheet in workbook.findall('a:sheets/a:sheet', ns):
+                rel_id = sheet.attrib.get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id')
+                target = rel_map[rel_id].lstrip('/')
+                if not target.startswith('xl/'):
+                    target = f"xl/{target}"
+                sheets[sheet.attrib['name']] = target
+
+            shared_strings = []
+            if 'xl/sharedStrings.xml' in archive.namelist():
+                root = ET.fromstring(archive.read('xl/sharedStrings.xml'))
+                for si in root.findall('a:si', ns):
+                    parts = [text_node.text or '' for text_node in si.findall('.//a:t', ns)]
+                    shared_strings.append(''.join(parts))
+
+            def cell_value(cell):
+                cell_type = cell.attrib.get('t')
+                raw_node = cell.find('a:v', ns)
+                if raw_node is None:
+                    inline_node = cell.find('a:is/a:t', ns)
+                    return (inline_node.text if inline_node is not None else '').strip()
+                raw = (raw_node.text or '').strip()
+                if cell_type == 's':
+                    try:
+                        return shared_strings[int(raw)].strip()
+                    except Exception:
+                        return raw
+                return raw
+
+            meals_sheet_path = sheets.get('Meals')
+            if not meals_sheet_path:
+                raise ValueError('Meals sheet not found in workbook')
+
+            sheet_root = ET.fromstring(archive.read(meals_sheet_path))
+            rows = sheet_root.findall('a:sheetData/a:row', ns)
+
+            headers = []
+            meals = []
+
+            def to_int(value):
+                try:
+                    return int(float(value))
+                except Exception:
+                    return None
+
+            for row_index, row in enumerate(rows):
+                values = [cell_value(cell) for cell in row.findall('a:c', ns)]
+                if row_index == 0:
+                    headers = values
+                    continue
+                if not values or not values[0]:
+                    continue
+
+                while len(values) < len(headers):
+                    values.append('')
+
+                raw = dict(zip(headers, values))
+                cuisine = raw.get('cuisine') or 'General'
+                meal_name = raw.get('name') or ''
+                meal_type = raw.get('meal_type') or ''
+                category_id = self.infer_menu_category(meal_name, meal_type, cuisine)
+
+                meals.append({
+                    'id': raw.get('id') or self.slugify_text(raw.get('name') or ''),
+                    'name': meal_name or 'Untitled meal',
+                    'category': category_id,
+                    'cuisine': cuisine,
+                    'mealType': meal_type or 'Any',
+                    'isVegetarian': raw.get('is_vegetarian') == '1',
+                    'isPescatarian': raw.get('is_pescatarian') == '1',
+                    'protein': raw.get('protein_component') or '',
+                    'plants': [x.strip() for x in (raw.get('plant_components') or '').split(',') if x.strip()],
+                    'smartStarch': raw.get('smart_starch') or '',
+                    'flavor': raw.get('flavor_or_sauce') or '',
+                    'prepMinutes': to_int(raw.get('prep_time_min') or ''),
+                    'estimatedCalories': to_int(raw.get('estimated_calories') or ''),
+                    'estimatedProteinG': to_int(raw.get('estimated_protein_g') or ''),
+                    'allergens': [x.strip() for x in (raw.get('common_allergens') or '').split(',') if x.strip()],
+                    'wheatWarning': raw.get('wheat_warning') or '',
+                    'nutWarning': raw.get('nut_warning') or '',
+                    'alternatives': raw.get('suggested_alternatives') or '',
+                    'tags': [x.strip() for x in (raw.get('tags') or '').split(',') if x.strip()],
+                    'mapsSearchTerms': [x.strip() for x in (raw.get('apple_maps_search_terms') or '').split(',') if x.strip()],
+                    'portionNote': raw.get('portion_note') or '',
+                    'image': ''
+                })
+
+            category_counts = {}
+            for meal in meals:
+                category_counts[meal['category']] = category_counts.get(meal['category'], 0) + 1
+
+            categories = []
+            for category_id, count in sorted(category_counts.items(), key=lambda item: item[0]):
+                title_map = {
+                    'bowls': 'Bowls',
+                    'wraps-and-rolls': 'Wraps & Rolls',
+                    'soups-and-noodles': 'Soups & Noodles',
+                    'salads': 'Salads',
+                    'sandwiches': 'Sandwiches',
+                    'burgers': 'Burgers',
+                    'pizza': 'Pizza',
+                    'sushi-and-rice': 'Sushi & Rice',
+                    'plates-and-bento': 'Plates & Bento',
+                    'global-favorites': 'Global Favorites'
+                }
+                title = title_map.get(category_id, ' '.join(token.capitalize() for token in category_id.split('-')))
+                categories.append({
+                    'id': category_id,
+                    'name': title,
+                    'description': f'{title} meal ideas',
+                    'image': '',
+                    'mealCount': count
+                })
+
+            return {
+                'version': '1.0.0',
+                'seed': {
+                    'source': os.path.basename(xlsx_path),
+                    'importedAt': datetime.utcnow().replace(microsecond=0).isoformat() + 'Z',
+                    'mealCount': len(meals)
+                },
+                'categories': categories,
+                'meals': meals,
+                'sproutSayings': [
+                    'One balanced meal can reset your whole day.',
+                    'Keep it simple: protein, plants, smart starch, and flavor.',
+                    'Good meals are repeatable, not perfect.',
+                    'Choose one color to add to your plate today.',
+                    'Small prep today makes tomorrow easier.',
+                    'Consistency beats intensity every time.',
+                    'A calm meal plan is still a strong plan.',
+                    'When in doubt, build a bowl and breathe.',
+                    'Progress is made of tiny meal decisions.',
+                    'You do not need novelty; you need rhythm.',
+                    'Let your plate do one kind thing for future-you.',
+                    'Satisfaction matters. Build meals you can sustain.'
+                ],
+                'welcomeMessages': [
+                    'Welcome back. Let us build one balanced meal together.',
+                    'Hi, I am Sprout. Want a quick meal idea for today?',
+                    'Great to see you. Ready for a calm, protein-forward plan?',
+                    'Welcome in. We can keep this simple and tasty.',
+                    'Your next good meal is only four parts away.'
+                ]
+            }
     
     def load_social_accounts(self):
         """Load social media accounts from config"""
