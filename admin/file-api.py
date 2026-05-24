@@ -251,6 +251,8 @@ Thumbs.db
             self.handle_settings()
         elif self.path == '/api/menu/import-seed':
             self.handle_menu_import_seed()
+        elif self.path == '/api/menu/next-dish-asset-id':
+            self.handle_menu_next_dish_asset_id()
         elif self.path == '/api/import-html':
             self.handle_html_import()
         elif self.path == '/api/navigation':
@@ -982,6 +984,9 @@ Thumbs.db
                 # Return app settings
                 settings = self.load_settings()
                 self.send_json_response(settings)
+
+            elif self.path == '/api/menu/next-dish-asset-id':
+                self.handle_menu_next_dish_asset_id()
             
             elif self.path == '/api/media':
                 # List uploaded media files
@@ -2158,6 +2163,38 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
             })
         except Exception as e:
             print(f"Error importing menu seed: {e}")
+            self.send_json_error(500, str(e))
+
+    def handle_menu_next_dish_asset_id(self):
+        """Return the next available meal-cat asset id based on dish-map.json."""
+        try:
+            dish_map_path = os.path.join(self.website_root, 'assets', 'data', 'dish-map.json')
+            assets = []
+            if os.path.exists(dish_map_path):
+                with open(dish_map_path, 'r', encoding='utf-8') as f:
+                    payload = json.load(f)
+                    if isinstance(payload, dict):
+                        assets = payload.get('assets') or []
+
+            max_num = 0
+            for asset in assets:
+                asset_id = (asset or {}).get('id', '') if isinstance(asset, dict) else ''
+                match = re.match(r'^meal-cat-(\d+)$', asset_id)
+                if match:
+                    max_num = max(max_num, int(match.group(1)))
+
+            next_num = max_num + 1
+            next_id = f'meal-cat-{next_num:02d}'
+            next_path = f'assets/images/dishes/{next_id}.png'
+
+            self.send_json_response({
+                'success': True,
+                'next_id': next_id,
+                'next_path': next_path,
+                'next_number': next_num
+            })
+        except Exception as e:
+            print(f"Error generating next dish asset id: {e}")
             self.send_json_error(500, str(e))
 
     def slugify_text(self, value):
