@@ -1,0 +1,132 @@
+slug: forgeweb
+name: ForgeWeb
+version: 0.5.0
+summary: >
+  AI-powered static site management with a local admin interface and one-click
+  GitHub Pages deployment. Generate sites, manage articles, and handle SEO — all locally.
+description: |
+  ForgeWeb is a comprehensive static site management solution that combines AI-assisted
+  content creation with an intuitive local admin interface. Generate professional websites,
+  manage articles and pages, and deploy seamlessly to GitHub Pages. Features include
+  AI content assistance, social media post generation, SEO optimization, and responsive
+  Tailwind CSS templates.
+
+license: BSL-1.1
+repo_url: https://github.com/buildly-marketplace/ForgeWeb
+repo_owner: buildly-marketplace
+repo_name: ForgeWeb
+
+price: "$49"
+
+categories:
+  - web
+  - marketing
+  - content-management
+  - ai-tools
+
+targets:
+  - docker
+  - desktop
+  - github-pages
+
+key_benefits:
+  - "Local admin interface — no cloud login, no SaaS subscription, your data stays local"
+  - "AI content assistant generates articles, SEO metadata, and social posts"
+  - "One-click GitHub Pages deployment with automated CI/CD workflows"
+  - "Responsive Tailwind CSS templates ready for immediate use"
+  - "Full GDPR compliance with privacy-first analytics support"
+
+use_cases:
+  - "Founders building a marketing site without hiring a developer"
+  - "Agencies managing static sites for multiple clients"
+  - "Developers wanting a lightweight CMS that deploys to GitHub Pages"
+  - "Content teams needing AI-assisted drafts and SEO optimization"
+
+tech_stack:
+  - Python
+  - Tailwind CSS
+  - GitHub Actions
+  - Docker
+  - JavaScript
+
+company_sizes:
+  - solo
+  - startup
+  - smb
+  - agency
+
+target_industries:
+  - marketing
+  - web
+  - agency
+  - software
+
+ai_workflows:
+  - name: Content Generator
+    description: >
+      AI drafts full article text from a topic or headline, with configurable
+      tone, length, and audience targeting.
+    models:
+      - GPT-4
+      - Ollama (local)
+  - name: SEO Optimizer
+    description: >
+      Analyzes content and generates optimized titles, meta descriptions,
+      alt text, and schema markup suggestions.
+    models:
+      - GPT-4
+  - name: Social Media Post Generator
+    description: >
+      Turns published articles into ready-to-post social snippets for
+      LinkedIn, Twitter/X, and Mastodon.
+    models:
+      - GPT-4
+      - Ollama (local)
+
+buildly_integrations:
+  - service: GitHub Pages
+    description: Automated deployment to GitHub Pages via GitHub Actions
+  - service: Netlify
+    description: Optional Netlify deployment support with no build step required
+  - service: Google Analytics
+    description: Plug-in analytics support with GDPR-compliant consent layer
+
+support_plans:
+  - name: Community
+    price: "$0"
+    billing: monthly
+    description: GitHub issues, community forum
+    response_time: best-effort
+    sort_order: 1
+  - name: Standard
+    price: "$49"
+    billing: monthly
+    description: Email support, 48h response SLA
+    response_time: 48h
+    sort_order: 2
+  - name: Priority
+    price: "$149"
+    billing: monthly
+    description: Direct chat support, 8h response SLA, quarterly check-ins
+    response_time: 8h
+    sort_order: 3
+
+hosting_plans:
+  - name: Self-hosted
+    price: "$0"
+    billing: one-time
+    description: Run the local admin on your own machine, deploy to GitHub Pages for free
+    deployment_target: github-pages
+    sort_order: 1
+  - name: Managed Cloud
+    price: "$49"
+    billing: monthly
+    description: Hosted admin and site on DigitalOcean with automated updates
+    deployment_target: digitalocean
+    sort_order: 2
+  - name: Enterprise
+    price: "$0"
+    billing: monthly
+    description: Dedicated infrastructure, custom domain, priority support
+    deployment_target: custom
+    sort_order: 3
