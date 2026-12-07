@@ -30,6 +30,12 @@ except Exception as e:
     db = None
 
 try:
+    import analytics_api
+except Exception as e:
+    analytics_api = None
+    print(f"⚠️  Analytics module unavailable: {e}")
+
+try:
     import requests
 except ImportError:
     requests = None
@@ -218,6 +224,8 @@ Thumbs.db
             # Serve preview of generated site
             preview_path = self.path.replace('/preview/', '')
             self.serve_preview_file(preview_path)
+        elif self.path.startswith('/api/analytics/'):
+            self.handle_analytics_get(parsed_path)
         elif self.path.startswith('/api/'):
             # Handle API requests
             self.handle_api_get_request()
@@ -259,6 +267,8 @@ Thumbs.db
             self.handle_navigation_add()
         elif self.path.startswith('/api/navigation/'):
             self.handle_navigation_update()
+        elif self.path.startswith('/api/analytics/'):
+            self.handle_analytics_post()
         elif self.path.startswith('/api/'):
             self.handle_api_request()
         else:
@@ -320,7 +330,8 @@ Thumbs.db
             'media-library.html': 'media-library.html',
             'settings.html': 'settings.html',
             'social.html': 'social.html',
-            'deploy.html': 'deploy.html'
+            'deploy.html': 'deploy.html',
+            'analytics.html': 'analytics.html'
         }
         
         if file_path in template_pages:
@@ -756,6 +767,9 @@ Thumbs.db
             if not os.path.exists(dir_path):
                 os.makedirs(dir_path, exist_ok=True)
             
+            if clean_path.lower().endswith(('.html', '.htm')):
+                file_content = self.with_analytics(file_content)
+
             # Write file
             with open(full_path, 'w', encoding='utf-8') as f:
                 f.write(file_content)
@@ -1185,6 +1199,7 @@ Thumbs.db
     def write_page(self, filename, content):
         """Write page content to file"""
         page_path = os.path.join(self.website_root, filename)
+        content = self.with_analytics(content)
         with open(page_path, 'w', encoding='utf-8') as f:
             f.write(content)
 
@@ -1292,7 +1307,7 @@ Thumbs.db
             # Replace simple variables
             template_content = template_content.replace(f'{{{{{key}}}}}', str(value))
         
-        return template_content
+        return self.with_analytics(template_content)
     
     def get_fallback_template(self):
         """Basic fallback template if base.html is not found"""
@@ -1783,6 +1798,10 @@ document.addEventListener('DOMContentLoaded', () => {
             
             # Generate site-config.js with navigation
             self.generate_site_config_js()
+
+            # First-party analytics beacon (for pages that load it by src)
+            if analytics_api:
+                analytics_api.copy_beacon(self.website_root)
             
             print("✓ Static assets initialized")
             return True
@@ -2630,6 +2649,83 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
             self.send_json_response({'commits': commits})
         except Exception as e:
             self.send_json_error(500, str(e))
+
+    # ------------------------------------------------------------------
+    # First-party analytics (see devdocs/ANALYTICS.md)
+    # ------------------------------------------------------------------
+    def with_analytics(self, page_html):
+        """Inject/refresh/remove the analytics beacon in a built page per current settings."""
+        if not analytics_api:
+            return page_html
+        try:
+            return analytics_api.inject(page_html, analytics_api.load_settings(self.admin_dir))
+        except Exception as e:
+            print(f"⚠️  Analytics injection skipped: {e}")
+            return page_html
+
+    def _analytics_json(self, status, data):
+        """JSON reply without ForgeWeb's usual wildcard CORS: stats stay readable only by the admin."""
+        body = json.dumps(data).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _same_origin(self):
+        """Reject cross-site requests (a page on another site posting to localhost)."""
+        origin = self.headers.get('Origin')
+        if not origin:
+            return True
+        host = urlparse(origin).netloc
+        return host == self.headers.get('Host', '')
+
+    def handle_analytics_get(self, parsed_path):
+        if not analytics_api:
+            self._analytics_json(500, {'error': 'Analytics module not available'})
+            return
+        if not self._same_origin():
+            self._analytics_json(403, {'error': 'cross-origin request refused'})
+            return
+        settings = analytics_api.load_settings(self.admin_dir)
+        query = parse_qs(parsed_path.query)
+        if parsed_path.path == '/api/analytics/config':
+            self._analytics_json(200, analytics_api.public_settings(settings))
+        elif parsed_path.path == '/api/analytics/stats':
+            try:
+                days = int((query.get('days') or ['28'])[0])
+                site = (query.get('site') or [None])[0]
+                self._analytics_json(200, analytics_api.stats(settings, days=days, site=site))
+            except analytics_api.StatsError as e:
+                self._analytics_json(e.status if 400 <= e.status < 600 else 502, {'error': str(e)})
+            except ValueError as e:
+                self._analytics_json(400, {'error': str(e)})
+        else:
+            self._analytics_json(404, {'error': 'Analytics endpoint not found'})
+
+    def handle_analytics_post(self):
+        if not analytics_api:
+            self._analytics_json(500, {'error': 'Analytics module not available'})
+            return
+        if not self._same_origin():
+            self._analytics_json(403, {'error': 'cross-origin request refused'})
+            return
+        try:
+            length = int(self.headers.get('Content-Length') or 0)
+            data = json.loads(self.rfile.read(length).decode('utf-8') or '{}') if length else {}
+            if self.path == '/api/analytics/config':
+                saved = analytics_api.save_settings(self.admin_dir, data)
+                self._analytics_json(200, {'success': True, 'settings': analytics_api.public_settings(saved)})
+            elif self.path == '/api/analytics/seed-sample':
+                site, n = analytics_api.seed_sample(analytics_api.load_settings(self.admin_dir))
+                self._analytics_json(200, {'success': True, 'site': site, 'views': n})
+            else:
+                self._analytics_json(404, {'error': 'Analytics endpoint not found'})
+        except ValueError as e:
+            self._analytics_json(400, {'error': str(e)})
+        except Exception as e:
+            self._analytics_json(500, {'error': str(e)})
 
     def send_json_response(self, data):
         """Send JSON response"""

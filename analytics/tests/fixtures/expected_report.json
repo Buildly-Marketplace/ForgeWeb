@@ -1,0 +1,321 @@
+{
+ "site": "demo",
+ "generated_at": null,
+ "timezone": "UTC",
+ "range": {
+  "from": "2026-11-10",
+  "to": "2026-12-07",
+  "days": 28
+ },
+ "totals": {
+  "7d": {
+   "from": "2026-12-01",
+   "to": "2026-12-07",
+   "visitors": 46,
+   "views": 69,
+   "previous": {
+    "from": "2026-11-24",
+    "to": "2026-11-30",
+    "visitors": 47,
+    "views": 80
+   },
+   "change": {
+    "visitors": -0.0213,
+    "views": -0.1375
+   }
+  },
+  "28d": {
+   "from": "2026-11-10",
+   "to": "2026-12-07",
+   "visitors": 178,
+   "views": 287,
+   "previous": {
+    "from": "2026-10-13",
+    "to": "2026-11-09",
+    "visitors": 161,
+    "views": 265
+   },
+   "change": {
+    "visitors": 0.1056,
+    "views": 0.083
+   }
+  }
+ },
+ "daily": [
+  {
+   "date": "2026-11-10",
+   "visitors": 6,
+   "views": 8
+  },
+  {
+   "date": "2026-11-11",
+   "visitors": 5,
+   "views": 5
+  },
+  {
+   "date": "2026-11-12",
+   "visitors": 6,
+   "views": 11
+  },
+  {
+   "date": "2026-11-13",
+   "visitors": 8,
+   "views": 10
+  },
+  {
+   "date": "2026-11-14",
+   "visitors": 3,
+   "views": 3
+  },
+  {
+   "date": "2026-11-15",
+   "visitors": 5,
+   "views": 9
+  },
+  {
+   "date": "2026-11-16",
+   "visitors": 8,
+   "views": 22
+  },
+  {
+   "date": "2026-11-17",
+   "visitors": 8,
+   "views": 17
+  },
+  {
+   "date": "2026-11-18",
+   "visitors": 7,
+   "views": 7
+  },
+  {
+   "date": "2026-11-19",
+   "visitors": 6,
+   "views": 9
+  },
+  {
+   "date": "2026-11-20",
+   "visitors": 8,
+   "views": 13
+  },
+  {
+   "date": "2026-11-21",
+   "visitors": 4,
+   "views": 8
+  },
+  {
+   "date": "2026-11-22",
+   "visitors": 4,
+   "views": 7
+  },
+  {
+   "date": "2026-11-23",
+   "visitors": 7,
+   "views": 9
+  },
+  {
+   "date": "2026-11-24",
+   "visitors": 8,
+   "views": 12
+  },
+  {
+   "date": "2026-11-25",
+   "visitors": 7,
+   "views": 12
+  },
+  {
+   "date": "2026-11-26",
+   "visitors": 9,
+   "views": 21
+  },
+  {
+   "date": "2026-11-27",
+   "visitors": 9,
+   "views": 13
+  },
+  {
+   "date": "2026-11-28",
+   "visitors": 3,
+   "views": 5
+  },
+  {
+   "date": "2026-11-29",
+   "visitors": 4,
+   "views": 8
+  },
+  {
+   "date": "2026-11-30",
+   "visitors": 7,
+   "views": 9
+  },
+  {
+   "date": "2026-12-01",
+   "visitors": 8,
+   "views": 11
+  },
+  {
+   "date": "2026-12-02",
+   "visitors": 8,
+   "views": 10
+  },
+  {
+   "date": "2026-12-03",
+   "visitors": 8,
+   "views": 15
+  },
+  {
+   "date": "2026-12-04",
+   "visitors": 7,
+   "views": 13
+  },
+  {
+   "date": "2026-12-05",
+   "visitors": 3,
+   "views": 3
+  },
+  {
+   "date": "2026-12-06",
+   "visitors": 5,
+   "views": 6
+  },
+  {
+   "date": "2026-12-07",
+   "visitors": 7,
+   "views": 11
+  }
+ ],
+ "top_pages": [
+  {
+   "path": "/",
+   "views": 138,
+   "visitors": 99
+  },
+  {
+   "path": "/about/",
+   "views": 33,
+   "visitors": 30
+  },
+  {
+   "path": "/pricing/",
+   "views": 27,
+   "visitors": 27
+  },
+  {
+   "path": "/blog/first-party-analytics/",
+   "views": 24,
+   "visitors": 23
+  },
+  {
+   "path": "/docs/",
+   "views": 21,
+   "visitors": 21
+  },
+  {
+   "path": "/blog/",
+   "views": 20,
+   "visitors": 19
+  },
+  {
+   "path": "/contact/",
+   "views": 11,
+   "visitors": 11
+  },
+  {
+   "path": "/blog/static-sites/",
+   "views": 8,
+   "visitors": 7
+  },
+  {
+   "path": "/careers/",
+   "views": 5,
+   "visitors": 5
+  }
+ ],
+ "top_referrers": [
+  {
+   "referrer": "google.com",
+   "views": 34,
+   "visitors": 34
+  },
+  {
+   "referrer": "linkedin.com",
+   "views": 10,
+   "visitors": 10
+  },
+  {
+   "referrer": "github.com",
+   "views": 9,
+   "visitors": 9
+  },
+  {
+   "referrer": "duckduckgo.com",
+   "views": 7,
+   "visitors": 7
+  },
+  {
+   "referrer": "news.ycombinator.com",
+   "views": 5,
+   "visitors": 5
+  },
+  {
+   "referrer": "bing.com",
+   "views": 4,
+   "visitors": 4
+  },
+  {
+   "referrer": "reddit.com",
+   "views": 4,
+   "visitors": 4
+  }
+ ],
+ "top_sources": [
+  {
+   "source": "newsletter",
+   "views": 21,
+   "visitors": 21
+  },
+  {
+   "source": "linkedin",
+   "views": 13,
+   "visitors": 13
+  },
+  {
+   "source": "youtube",
+   "views": 6,
+   "visitors": 6
+  }
+ ],
+ "top_campaigns": [
+  {
+   "campaign": "december-update",
+   "views": 21,
+   "visitors": 21
+  },
+  {
+   "campaign": "launch",
+   "views": 13,
+   "visitors": 13
+  },
+  {
+   "campaign": "livestream",
+   "views": 6,
+   "visitors": 6
+  }
+ ],
+ "devices": [
+  {
+   "device": "desktop",
+   "views": 136,
+   "visitors": 88
+  },
+  {
+   "device": "mobile",
+   "views": 135,
+   "visitors": 78
+  },
+  {
+   "device": "tablet",
+   "views": 16,
+   "visitors": 12
+  }
+ ]
+}

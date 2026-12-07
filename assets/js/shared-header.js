@@ -17,6 +17,13 @@
     // Configuration
     const NULLRECORDS_CONFIG = {
         googleAnalyticsId: 'G-2WVCJM4NKR',
+        // ForgeWeb first-party analytics (cookieless). Leave siteId/collector empty to disable.
+        // See devdocs/ANALYTICS.md. Pages built by ForgeWeb already carry the beacon inline.
+        forgewebAnalytics: {
+            siteId: '',
+            collector: '',          // e.g. 'https://forgeweb-analytics.<you>.workers.dev/collect'
+            beaconSrc: '/assets/js/fw-analytics.min.js'
+        },
         version: '1.0',
         debug: false
     };
@@ -95,6 +102,24 @@
         injectInlineScript(gtagScript);
         
         debug(`Google Analytics initialized with ID: ${gaId}`);
+    }
+    
+    /**
+     * Initialize ForgeWeb first-party analytics (no cookies, no device storage)
+     */
+    function initializeForgeWebAnalytics() {
+        const cfg = NULLRECORDS_CONFIG.forgewebAnalytics || {};
+        if (!cfg.siteId || !cfg.collector) return;
+        // Pages built by ForgeWeb already include the beacon; don't count twice.
+        if (document.querySelector('script[data-forgeweb-analytics]')) return;
+        const script = document.createElement('script');
+        script.src = cfg.beaconSrc || '/assets/js/fw-analytics.min.js';
+        script.defer = true;
+        script.setAttribute('data-forgeweb-analytics', '');
+        script.setAttribute('data-site', cfg.siteId);
+        script.setAttribute('data-collector', cfg.collector);
+        document.head.appendChild(script);
+        debug(`ForgeWeb analytics initialized for site: ${cfg.siteId}`);
     }
     
     /**
@@ -183,6 +208,9 @@
         try {
             // Initialize Google Analytics
             initializeGoogleAnalytics();
+
+            // Initialize ForgeWeb first-party analytics
+            initializeForgeWebAnalytics();
             
             // Inject performance optimizations
             injectPerformanceOptimizations();

@@ -1,0 +1,7 @@
+analytics-data/
+*.db
+analytics.json
+cloudflare/node_modules/
+cloudflare/.wrangler/
+cloudflare/wrangler.local.toml
+__pycache__/

@@ -5,6 +5,15 @@ All notable changes to ForgeWeb will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- 📊 **First-party analytics** (`analytics/`, see `devdocs/ANALYTICS.md`): a ~1 KB cookieless
+  beacon that ForgeWeb injects into built pages, a collector with pluggable storage
+  (Cloudflare Worker + D1 by default, local JSON store, PostgreSQL), daily-salted visitor
+  hashing with no IP/user-agent kept, bot filtering, a per-site origin allowlist, a
+  token-protected stats API, and an **Analytics** page in the admin.
+
 ## [0.5.0] - 2025-10-21
 
 ### Added
