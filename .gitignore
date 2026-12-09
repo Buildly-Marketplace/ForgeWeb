@@ -313,3 +313,7 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# First-party analytics: local JSON store and collector config (may hold a token)
+analytics-data/
+analytics/analytics.json

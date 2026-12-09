@@ -20,6 +20,7 @@ This folder contains all technical documentation for ForgeWeb development, deplo
 
 ### Features
 - **[BRANDING.md](BRANDING.md)** - Branding system documentation
+- **[ANALYTICS.md](ANALYTICS.md)** - First-party, cookieless analytics: beacon, collector (Cloudflare / JSON / Postgres), stats API, admin view
 - **[SUBMODULE-GUIDE.md](SUBMODULE-GUIDE.md)** - Git submodules guide
 
 ### Deployment

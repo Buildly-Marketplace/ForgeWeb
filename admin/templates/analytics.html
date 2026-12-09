@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics - ForgeWeb Admin{% endblock %}
+{% block page_id %}analytics{% endblock %}
+{% block page_title %}Analytics{% endblock %}
+{% block page_subtitle %}First-party, cookieless visitor stats for this site{% endblock %}
+
+{% block extra_head %}
+<style>
+    .fwa-chart .bar { fill: #1b5fa3; opacity: .28; }
+    .fwa-chart .bar:hover { opacity: .5; }
+    .fwa-chart .line { fill: none; stroke: #1b5fa3; stroke-width: 2; }
+    .fwa-chart .dot { fill: #1b5fa3; }
+    .fwa-chart .grid { stroke: #e5e7eb; stroke-width: 1; }
+    .fwa-chart text { fill: #6b7280; font-size: 11px; }
+    .fwa-meter { background: #eef2f7; border-radius: 4px; height: 6px; }
+    .fwa-meter > span { display: block; height: 6px; border-radius: 4px; background: #1b5fa3; opacity: .55; }
+</style>
+{% endblock %}
+
+{% block header_actions %}
+<div class="flex items-center space-x-2">
+    <select id="range" class="px-3 py-2 border border-gray-300 rounded-lg text-sm" aria-label="Date range">
+        <option value="7">Last 7 days</option>
+        <option value="28" selected>Last 28 days</option>
+        <option value="90">Last 90 days</option>
+    </select>
+    <button onclick="loadStats()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors text-sm">🔄 Refresh</button>
+    <button onclick="toggleSetup()" class="px-4 py-2 bg-admin-primary text-white rounded-lg hover:bg-admin-secondary transition-colors text-sm">⚙️ Setup</button>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl">
+    <div id="notice" class="mb-6 p-4 rounded-lg border hidden"></div>
+
+    <!-- Setup -->
+    <div id="setup" class="bg-white rounded-lg shadow-sm border border-gray-200 mb-6 hidden">
+        <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+            <h2 class="text-lg font-semibold text-gray-900">Analytics setup</h2>
+            <span class="text-xs text-gray-500">No cookies · nothing stored on visitors' devices · no IPs kept</span>
+        </div>
+        <form id="setup-form" class="p-6 grid grid-cols-1 md:grid-cols-2 gap-4" onsubmit="saveSetup(event)">
+            <label class="md:col-span-2 flex items-center space-x-2 text-sm text-gray-700">
+                <input type="checkbox" id="f-enabled" class="h-4 w-4">
+                <span>Add the analytics beacon to every page ForgeWeb builds or saves</span>
+            </label>
+            <div>
+                <label for="f-site_id" class="block text-sm font-medium text-gray-700 mb-1">Site id</label>
+                <input id="f-site_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="buildly">
+            </div>
+            <div>
+                <label for="f-collector_url" class="block text-sm font-medium text-gray-700 mb-1">Collector URL (beacon posts here)</label>
+                <input id="f-collector_url" class="w-full px-3 py-2 border border-gray-300 rounded-lg font-mono text-sm" placeholder="https://forgeweb-analytics.you.workers.dev/collect">
+            </div>
+            <div>
+                <label for="f-mode" class="block text-sm font-medium text-gray-700 mb-1">Read stats from</label>
+                <select id="f-mode" class="w-full px-3 py-2 border border-gray-300 rounded-lg" onchange="syncMode()">
+                    <option value="api">Stats API (Cloudflare Worker or self-hosted collector)</option>
+                    <option value="local">Local storage (JSON store, SQLite or Postgres URL)</option>
+                </select>
+            </div>
+            <div data-mode="local">
+                <label for="f-storage" class="block text-sm font-medium text-gray-700 mb-1">Storage URL</label>
+                <input id="f-storage" class="w-full px-3 py-2 border border-gray-300 rounded-lg font-mono text-sm" placeholder="jsonl:analytics-data">
+            </div>
+            <div data-mode="api">
+                <label for="f-stats_url" class="block text-sm font-medium text-gray-700 mb-1">Stats API base URL</label>
+                <input id="f-stats_url" class="w-full px-3 py-2 border border-gray-300 rounded-lg font-mono text-sm" placeholder="https://forgeweb-analytics.you.workers.dev">
+            </div>
+            <div data-mode="api">
+                <label for="f-stats_token" class="block text-sm font-medium text-gray-700 mb-1">Stats token</label>
+                <input id="f-stats_token" type="password" autocomplete="off" class="w-full px-3 py-2 border border-gray-300 rounded-lg font-mono text-sm">
+                <p id="token-hint" class="text-xs text-gray-500 mt-1"></p>
+            </div>
+            <div class="md:col-span-2">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Beacon snippet (for pages ForgeWeb doesn't build)</label>
+                <pre id="snippet" class="bg-gray-50 border border-gray-200 rounded-lg p-3 text-xs font-mono whitespace-pre-wrap break-all text-gray-700">Set a site id and collector URL first.</pre>
+            </div>
+            <div class="md:col-span-2 flex flex-wrap gap-3">
+                <button type="submit" class="px-5 py-2 bg-admin-primary text-white rounded-lg hover:bg-admin-secondary">Save</button>
+                <button type="button" id="btn-sample" data-mode="local" onclick="seedSample()" class="px-5 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300">Load sample data</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- KPIs -->
+    <div id="kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6"></div>
+
+    <!-- Daily chart -->
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-6">
+        <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+            <h2 class="text-lg font-semibold text-gray-900">Daily traffic</h2>
+            <div class="text-xs text-gray-500 flex items-center space-x-4">
+                <span class="flex items-center"><span class="inline-block w-3 h-3 mr-1 rounded-sm" style="background:#1b5fa3;opacity:.28"></span>Views</span>
+                <span class="flex items-center"><span class="inline-block w-4 h-0.5 mr-1" style="background:#1b5fa3"></span>Visitors</span>
+            </div>
+        </div>
+        <div class="p-4"><div id="chart" class="fwa-chart text-sm text-gray-400">Loading…</div></div>
+    </div>
+
+    <!-- Top lists -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-lg shadow-sm border border-gray-200"><div class="px-6 py-4 border-b border-gray-200"><h2 class="font-semibold text-gray-900">Top pages</h2></div><div id="top_pages" class="p-4"></div></div>
+        <div class="bg-white rounded-lg shadow-sm border border-gray-200"><div class="px-6 py-4 border-b border-gray-200"><h2 class="font-semibold text-gray-900">Top referrers</h2></div><div id="top_referrers" class="p-4"></div></div>
+        <div class="bg-white rounded-lg shadow-sm border border-gray-200"><div class="px-6 py-4 border-b border-gray-200"><h2 class="font-semibold text-gray-900">Campaign sources (utm_source)</h2></div><div id="top_sources" class="p-4"></div></div>
+        <div class="bg-white rounded-lg shadow-sm border border-gray-200"><div class="px-6 py-4 border-b border-gray-200"><h2 class="font-semibold text-gray-900">Devices</h2></div><div id="devices" class="p-4"></div></div>
+    </div>
+    <p id="footnote" class="text-xs text-gray-500 mt-6"></p>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => (n ?? 0).toLocaleString();
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let settings = null;
+
+function notice(msg, kind = 'info') {
+    const el = $('notice');
+    if (!msg) { el.classList.add('hidden'); return; }
+    const styles = { info: 'bg-blue-50 border-blue-200 text-blue-800', error: 'bg-red-50 border-red-200 text-red-800', ok: 'bg-green-50 border-green-200 text-green-800' };
+    el.className = 'mb-6 p-4 rounded-lg border ' + styles[kind];
+    el.innerHTML = msg;
+}
+
+function toggleSetup(force) {
+    const el = $('setup');
+    el.classList.toggle('hidden', force === undefined ? !el.classList.contains('hidden') : !force);
+}
+
+function syncMode() {
+    const mode = $('f-mode').value;
+    document.querySelectorAll('[data-mode]').forEach((el) => el.classList.toggle('hidden', el.dataset.mode !== mode));
+}
+
+function fillSetup(s) {
+    settings = s;
+    $('f-enabled').checked = !!s.enabled;
+    ['site_id', 'collector_url', 'mode', 'stats_url', 'storage'].forEach((k) => { $('f-' + k).value = s[k] || ''; });
+    $('f-stats_token').value = '';
+    $('f-stats_token').placeholder = s.has_token ? '•••••••• saved (leave blank to keep)' : 'paste the token you set with wrangler secret put STATS_TOKEN';
+    $('token-hint').textContent = s.token_from_env ? 'Using FW_ANALYTICS_TOKEN from ForgeWeb/.env.' : 'Kept on this machine only; the browser never sees it.';
+    $('snippet').textContent = s.snippet || 'Set a site id and collector URL first.';
+    syncMode();
+}
+
+async function api(path, opts) {
+    const r = await fetch(path, opts);
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    return data;
+}
+
+async function loadSetup() {
+    fillSetup(await api('/api/analytics/config'));
+}
+
+async function saveSetup(ev) {
+    ev.preventDefault();
+    const body = { enabled: $('f-enabled').checked };
+    ['site_id', 'collector_url', 'mode', 'stats_url', 'storage', 'stats_token'].forEach((k) => { body[k] = $('f-' + k).value.trim(); });
+    try {
+        const res = await api('/api/analytics/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        fillSetup(res.settings);
+        showNotification('Analytics settings saved', 'success');
+        loadStats();
+    } catch (e) { notice('Could not save: ' + esc(e.message), 'error'); }
+}
+
+async function seedSample() {
+    try {
+        const res = await api('/api/analytics/seed-sample', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        notice(`Wrote ${fmt(res.views)} sample page views for <b>${esc(res.site)}</b> into the local store.`, 'ok');
+        loadStats();
+    } catch (e) { notice('Sample data: ' + esc(e.message), 'error'); }
+}
+
+function pct(change) {
+    if (change === null || change === undefined) return '<span class="text-gray-400">no previous data</span>';
+    const p = Math.round(change * 100);
+    const up = p >= 0;
+    return `<span class="${up ? 'text-green-700' : 'text-red-700'}">${up ? '▲' : '▼'} ${Math.abs(p)}%</span> <span class="text-gray-400">vs previous</span>`;
+}
+
+function renderKpis(t) {
+    const tile = (label, period, key) => `
+        <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
+            <p class="text-xs text-gray-500 mb-1">${label}</p>
+            <p class="text-2xl font-semibold text-gray-900">${fmt(period[key])}</p>
+            <p class="text-xs mt-1">${pct(period.change[key])}</p>
+        </div>`;
+    $('kpis').innerHTML = tile('Visitors · 7 days', t['7d'], 'visitors') + tile('Page views · 7 days', t['7d'], 'views')
+        + tile('Visitors · 28 days', t['28d'], 'visitors') + tile('Page views · 28 days', t['28d'], 'views');
+}
+
+function renderChart(daily) {
+    const W = 900, H = 220, P = { l: 40, r: 10, t: 10, b: 24 };
+    const max = Math.max(1, ...daily.map((d) => d.views));
+    const step = (W - P.l - P.r) / daily.length;
+    const y = (v) => H - P.b - (v / max) * (H - P.t - P.b);
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Daily views and visitors">`;
+    [0, 0.5, 1].forEach((f) => {
+        const v = Math.round(max * f), yy = y(v);
+        svg += `<line class="grid" x1="${P.l}" x2="${W - P.r}" y1="${yy}" y2="${yy}"/><text x="${P.l - 6}" y="${yy + 4}" text-anchor="end">${fmt(v)}</text>`;
+    });
+    const pts = [];
+    daily.forEach((d, i) => {
+        const x = P.l + i * step;
+        svg += `<rect class="bar" x="${x + step * 0.15}" y="${y(d.views)}" width="${step * 0.7}" height="${H - P.b - y(d.views)}"><title>${d.date}: ${fmt(d.views)} views, ${fmt(d.visitors)} visitors</title></rect>`;
+        pts.push(`${x + step / 2},${y(d.visitors)}`);
+        const every = Math.ceil(daily.length / 8);
+        if (i % every === 0) svg += `<text x="${x + step / 2}" y="${H - 6}" text-anchor="middle">${d.date.slice(5)}</text>`;
+    });
+    svg += `<polyline class="line" points="${pts.join(' ')}"/>`;
+    if (daily.length <= 31) pts.forEach((p) => { const [cx, cy] = p.split(','); svg += `<circle class="dot" cx="${cx}" cy="${cy}" r="2.5"/>`; });
+    $('chart').innerHTML = svg + '</svg>';
+}
+
+function renderList(id, rows, key, empty) {
+    if (!rows || !rows.length) { $(id).innerHTML = `<p class="text-sm text-gray-400 py-4 text-center">${empty}</p>`; return; }
+    const max = Math.max(...rows.map((r) => r.views));
+    $(id).innerHTML = `<table class="w-full text-sm"><thead><tr class="text-xs text-gray-500"><th class="text-left font-medium pb-2"></th><th class="text-right font-medium pb-2 w-20">Visitors</th><th class="text-right font-medium pb-2 w-20">Views</th></tr></thead><tbody>`
+        + rows.map((r) => `<tr><td class="py-1.5 pr-3"><div class="truncate text-gray-800 ${key === 'path' ? 'font-mono text-xs' : ''}" title="${esc(r[key])}">${esc(r[key])}</div><div class="fwa-meter mt-1"><span style="width:${(r.views / max) * 100}%"></span></div></td><td class="text-right tabular-nums text-gray-700 pl-4">${fmt(r.visitors)}</td><td class="text-right tabular-nums text-gray-700 pl-4">${fmt(r.views)}</td></tr>`).join('')
+        + '</tbody></table>';
+}
+
+async function loadStats() {
+    if (!settings) return;
+    if (!settings.site_id && settings.mode !== 'local') {
+        notice('Analytics is not set up yet. Open <b>Setup</b> to add a site id and where to read stats from.', 'info');
+        toggleSetup(true);
+        return;
+    }
+    try {
+        const days = $('range').value;
+        const rep = await api('/api/analytics/stats?days=' + encodeURIComponent(days) + (settings.site_id ? '' : '&site=demo'));
+        notice('');
+        renderKpis(rep.totals);
+        renderChart(rep.daily);
+        renderList('top_pages', rep.top_pages, 'path', 'No page views yet');
+        renderList('top_referrers', rep.top_referrers, 'referrer', 'No referrers yet (direct traffic is not listed)');
+        renderList('top_sources', rep.top_sources, 'source', 'No utm_source tags yet');
+        renderList('devices', rep.devices, 'device', 'No device data yet');
+        $('footnote').textContent = `Site “${rep.site}”, ${rep.range.from} to ${rep.range.to} (UTC). Visitors are counted per day with a hash whose salt changes daily, so a range's visitors is the sum of daily unique visitors.`;
+        if (!rep.totals['28d'].views && settings.mode === 'local') {
+            notice('No data yet for this site. In <b>Setup</b>, “Load sample data” fills the local store with demo traffic.', 'info');
+        }
+    } catch (e) {
+        notice('Could not load stats: ' + esc(e.message), 'error');
+        $('chart').textContent = '';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    $('range').addEventListener('change', loadStats);
+    try { await loadSetup(); } catch (e) { notice('Could not read analytics settings: ' + esc(e.message), 'error'); return; }
+    loadStats();
+});
+</script>
+{% endblock %}

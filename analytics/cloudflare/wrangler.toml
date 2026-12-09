@@ -1,0 +1,30 @@
+# ForgeWeb Analytics — Cloudflare Worker + D1 (storage option 1).
+# Deploy guide: devdocs/ANALYTICS.md ("Option 1: Cloudflare").
+#
+#   npx wrangler login                                   # your own Cloudflare OAuth, no API token
+#   npx wrangler d1 create forgeweb-analytics            # paste the printed database_id below
+#   npx wrangler d1 execute forgeweb-analytics --remote --file=../schema.sql
+#   npx wrangler secret put STATS_TOKEN                  # paste a long random token
+#   npx wrangler deploy
+
+name = "forgeweb-analytics"
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "forgeweb-analytics"
+database_id = "REPLACE_WITH_DATABASE_ID"
+
+[vars]
+# Sites allowed to send page views, and the page origins each may send from.
+# Use "*" only for testing. Keep this list in sync with your sites.
+SITES = '{"demo": {"origins": ["https://example.com", "https://www.example.com"]}}'
+# Browser origins allowed to read /api/* (the token is still required).
+STATS_CORS_ORIGINS = "http://localhost:8000"
+# Delete raw events older than this many days in the nightly cron (0 = keep forever).
+RETENTION_DAYS = "0"
+
+[triggers]
+crons = ["7 0 * * *"]   # daily, just after midnight UTC: drop old salts (+ old events if RETENTION_DAYS > 0)
