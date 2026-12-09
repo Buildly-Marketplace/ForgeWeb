@@ -69,6 +69,14 @@ class AdminAnalyticsTest(unittest.TestCase):
         self.assertEqual(off, PAGE)
         self.assertEqual(analytics_api.inject("<p>fragment</p>", s), "<p>fragment</p>")
 
+    def test_inject_keeps_head_indentation(self):
+        s = {"enabled": True, "site_id": "demo", "collector_url": "https://c.example/collect"}
+        page = "<html>\n  <head>\n    <title>x</title>\n  </head>\n  <body></body>\n</html>\n"
+        out = analytics_api.inject(page, s)
+        self.assertIn("\n    <script data-forgeweb-analytics>", out)
+        self.assertIn("</script>\n  </head>\n", out)
+        self.assertEqual(analytics_api.inject(out, dict(s, enabled=False)), page)
+
     def test_snippet_escapes_script_breakout(self):
         s = {"enabled": True, "site_id": "demo", "collector_url": "https://c.example/</script><script>alert(1)"}
         self.assertNotIn("</script><script>", analytics_api.snippet(s).split("window.FW_ANALYTICS=", 1)[1].split(";", 1)[0])

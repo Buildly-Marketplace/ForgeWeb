@@ -146,7 +146,12 @@ def inject(page_html, settings):
     if not tag:
         return page_html
     idx = page_html.lower().rfind("</head>")
-    return page_html[:idx] + "    " + tag + "\n" + page_html[idx:]
+    line_start = page_html.rfind("\n", 0, idx) + 1
+    indent = page_html[line_start:idx]
+    if indent.strip():  # </head> shares a line with other markup
+        return page_html[:idx] + tag + "\n" + page_html[idx:]
+    # Own line: put the tag on the line above, one level deeper than </head>.
+    return page_html[:line_start] + indent + "  " + tag + "\n" + page_html[line_start:]
 
 
 def copy_beacon(website_root):
