@@ -110,6 +110,32 @@ async function handleCollect(request, env, ctx, sites) {
   }
 }
 
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const SOURCE_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+// POST /api/import {site, source, days: [{date, views, visitors}]}: daily totals from an
+// analytics service the site used before. Same Bearer token as the stats API.
+async function handleImport(request, env, sites) {
+  if (!env.STATS_TOKEN) return json(503, { error: 'stats API disabled: wrangler secret put STATS_TOKEN' });
+  const auth = request.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ') || !(await safeEqual(auth.slice(7).trim(), env.STATS_TOKEN))) {
+    return json(401, { error: 'unauthorized' });
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json(400, { error: 'body must be JSON' });
+  }
+  const { site, source, days } = body || {};
+  if (!SITE_ID_RE.test(site || '') || !(site in sites)) return json(404, { error: 'unknown site' });
+  if (!SOURCE_RE.test(source || '')) return json(400, { error: 'source must be a short lowercase id, e.g. cloudflare' });
+  if (!Array.isArray(days) || days.length > 1000) return json(400, { error: 'days must be a list of at most 1000 entries' });
+  const rows = days.filter((d) => d && DAY_RE.test(d.date || ''));
+  const n = await getStore(env).importDaily(site, source, rows);
+  return json(200, { ok: true, site, source, imported: n, skipped: days.length - n });
+}
+
 async function handleApi(url, request, env, sites) {
   const cors = statsCors(request.headers.get('Origin'), env);
   if (!env.STATS_TOKEN) return json(503, { error: 'stats API disabled: wrangler secret put STATS_TOKEN' }, cors);
@@ -149,6 +175,7 @@ export default {
       return json(204, null, url.pathname === '/collect' ? collectCors(origin, sites) : statsCors(origin, env));
     }
     if (url.pathname === '/collect' && request.method === 'POST') return handleCollect(request, env, ctx, sites);
+    if (url.pathname === '/api/import' && request.method === 'POST') return handleImport(request, env, sites);
     if (url.pathname.startsWith('/api/') && request.method === 'GET') return handleApi(url, request, env, sites);
     if (url.pathname === '/health') return json(200, { ok: true });
     return json(404, { error: 'not found' });

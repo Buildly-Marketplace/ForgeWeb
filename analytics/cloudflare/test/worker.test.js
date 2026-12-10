@@ -200,3 +200,38 @@ test('minified beacon stays around 1 KB', () => {
   const size = readFileSync(path.join(root, 'beacon', 'fw-analytics.min.js')).length;
   assert.ok(size < 1300, `min beacon is ${size} bytes`);
 });
+
+test('import fills history without double counting live days', async () => {
+  const env = makeEnv();
+  const ctx = makeCtx();
+  const post = (body, token = TOKEN) =>
+    worker.fetch(new Request('https://fwa.example.workers.dev/api/import', {
+      method: 'POST', body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    }), env, ctx);
+  const today = core.utcDay(new Date());
+  const yday = core.addDays(today, -1);
+  const old = core.addDays(today, -3);
+
+  assert.equal((await post({ site: 'demo', source: 'cloudflare', days: [] }, null)).status, 401);
+  assert.equal((await post({ site: 'nope', source: 'cloudflare', days: [] })).status, 404);
+  assert.equal((await post({ site: 'demo', source: 'Bad Source', days: [] })).status, 400);
+  let r = await post({ site: 'demo', source: 'cloudflare', days: [
+    { date: old, views: 40, visitors: 30 }, { date: today, views: 99, visitors: 99 }, { date: 'bad', views: 1 }] });
+  assert.deepEqual(await r.json(), { ok: true, site: 'demo', source: 'cloudflare', imported: 2, skipped: 1 });
+  await post({ site: 'demo', source: 'ga4', days: [{ date: old, views: 25, visitors: 20 }, { date: yday, views: 7, visitors: 5 }] });
+
+  await worker.fetch(beacon({ s: 'demo', p: '/' }), env, ctx);   // today has a live view
+  await ctx.flush();
+
+  const rep = await (await worker.fetch(api('/api/stats?site=demo&days=7'), env, ctx)).json();
+  const byDay = Object.fromEntries(rep.daily.map((d) => [d.date, d.views]));
+  assert.equal(byDay[old], 40);       // larger source wins, not 40 + 25
+  assert.equal(byDay[yday], 7);
+  assert.equal(byDay[today], 1);      // live events replace imported numbers for that day
+  assert.equal(rep.totals['7d'].views, 48);
+  // re-importing a day replaces it
+  await post({ site: 'demo', source: 'cloudflare', days: [{ date: old, views: 10, visitors: 9 }] });
+  const rep2 = await (await worker.fetch(api('/api/stats?site=demo&days=7'), env, ctx)).json();
+  assert.equal(rep2.daily.find((d) => d.date === old).views, 25);
+});

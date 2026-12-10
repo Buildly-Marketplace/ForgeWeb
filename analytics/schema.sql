@@ -23,3 +23,15 @@ CREATE TABLE IF NOT EXISTS salts (
     day  TEXT PRIMARY KEY,
     salt TEXT NOT NULL
 );
+
+-- Daily totals copied in from an analytics service a site used before (Cloudflare Web
+-- Analytics, GA4, ...), so its history isn't lost. Reports use them only for days with no
+-- events of their own, and take the larger source when several cover the same day.
+CREATE TABLE IF NOT EXISTS imported_daily (
+    site     TEXT    NOT NULL,
+    day      TEXT    NOT NULL,
+    source   TEXT    NOT NULL,
+    views    INTEGER NOT NULL DEFAULT 0,
+    visitors INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (site, day, source)
+);
