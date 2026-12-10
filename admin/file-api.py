@@ -409,6 +409,27 @@ Thumbs.db
         
         return context
 
+    def _forge_dir(self):
+        return os.path.realpath(os.path.dirname(self.admin_dir))
+
+    def _is_private_site_path(self, full_path):
+        """True for files a site preview must never serve.
+
+        When WEBSITE_ROOT is the repo root (sites that publish from /), the root also
+        holds ForgeWeb itself (its .env carries tokens) and .git, so refuse anything
+        inside the ForgeWeb install, any dotfile or dot-directory, and anything that
+        resolves outside the website root.
+        """
+        real = os.path.realpath(full_path)
+        root = os.path.realpath(self.website_root)
+        if real != root and not real.startswith(root + os.sep):
+            return True
+        forge = self._forge_dir()
+        if real == forge or real.startswith(forge + os.sep):
+            return True
+        rel = os.path.relpath(real, root)
+        return any(part.startswith('.') for part in rel.split(os.sep) if part not in ('', '.'))
+
     def serve_site_file(self, path):
         """Serve generated site files, mapping directory requests to index.html"""
         if not path or path == '/':
@@ -422,6 +443,9 @@ Thumbs.db
 
         full_path = os.path.join(self.website_root, path)
 
+        if self._is_private_site_path(full_path):
+            self.send_error(404, f"Page not found: {path}")
+            return
         if os.path.exists(full_path) and os.path.isfile(full_path):
             self.serve_file(full_path)
         else:
@@ -944,7 +968,16 @@ Thumbs.db
                 files = []
                 
                 if os.path.exists(self.website_root):
+                    forge_dir = self._forge_dir()
                     for root, dirs, filenames in os.walk(self.website_root):
+                        # Skip ForgeWeb itself (inside the root when the site publishes
+                        # from /), hidden folders such as .git, and build/vendor folders.
+                        dirs[:] = [
+                            d for d in dirs
+                            if not d.startswith('.')
+                            and d not in ('node_modules', '__pycache__')
+                            and os.path.realpath(os.path.join(root, d)) != forge_dir
+                        ]
                         for filename in filenames:
                             if filename.endswith('.html'):
                                 # Get relative path from website root
