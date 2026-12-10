@@ -21,8 +21,17 @@ class StatsError(Exception):
         self.status = status
 
 
+# Cloudflare answers urllib's default "Python-urllib/x.y" user-agent with 403
+# (Browser Integrity Check), so name the client explicitly.
+USER_AGENT = "ForgeWeb-Analytics/1.0 (+https://github.com/Buildly-Marketplace/ForgeWeb)"
+
+
 def _get_json(url, token, timeout=15):
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+        "User-Agent": USER_AGENT,
+    })
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
