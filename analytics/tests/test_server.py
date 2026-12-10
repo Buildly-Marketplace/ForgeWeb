@@ -147,6 +147,34 @@ class HttpTest(unittest.TestCase):
         self.assertLess(len(raw), 1300)
 
 
+class ClientUserAgentTest(unittest.TestCase):
+    def test_api_client_names_itself(self):
+        """Cloudflare 403s urllib's default user-agent, so the client must send its own."""
+        seen = {}
+
+        class Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return b'{"sites": []}'
+
+        def fake_urlopen(req, timeout=None):
+            seen["ua"] = req.get_header("User-agent")
+            return Resp()
+
+        real = client.urllib.request.urlopen
+        client.urllib.request.urlopen = fake_urlopen
+        try:
+            client.fetch_sites({"mode": "api", "stats_url": "https://stats.example", "stats_token": "t"})
+        finally:
+            client.urllib.request.urlopen = real
+        self.assertTrue(seen["ua"].startswith("ForgeWeb-Analytics/"))
+
+
 class ClientLocalTest(unittest.TestCase):
     def test_local_mode(self):
         d = tempfile.mkdtemp()
