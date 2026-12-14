@@ -551,6 +551,11 @@
                         document.getElementById('secondaryColorHex').value = secondaryColor;
                         document.getElementById('accentColor').value = accentColor;
                         document.getElementById('accentColorHex').value = accentColor;
+                        
+                        // Also update preview boxes
+                        document.getElementById('primaryPreview').style.backgroundColor = primaryColor;
+                        document.getElementById('secondaryPreview').style.backgroundColor = secondaryColor;
+                        document.getElementById('accentPreview').style.backgroundColor = accentColor;
                     }
                     
                     if (settings.typography) {

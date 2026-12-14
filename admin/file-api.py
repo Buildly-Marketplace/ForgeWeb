@@ -1156,6 +1156,9 @@ Sitemap: {site_url}/sitemap.xml"""
             # UPDATE STATIC ASSETS - This is the key part!
             self.update_static_assets(branding_data)
             
+            # Also regenerate the main site index.html with updated branding
+            self.regenerate_site_with_branding(branding_data)
+            
             return {
                 'success': True,
                 'message': 'Branding updated! All pages will now use the new branding.',
@@ -1207,6 +1210,103 @@ Sitemap: {site_url}/sitemap.xml"""
         
         return True
     
+    def regenerate_site_with_branding(self, branding_data):
+        """Regenerate the site index.html with updated branding colors and fonts"""
+        import re
+        
+        try:
+            index_path = os.path.join(self.website_root, 'index.html')
+            
+            if not os.path.exists(index_path):
+                print(f"Note: No index.html found at {index_path}")
+                return False
+            
+            with open(index_path, 'r', encoding='utf-8') as f:
+                content = f.read()
+            
+            colors = branding_data.get('colors', {})
+            primary = colors.get('primary', '#10b981')
+            secondary = colors.get('secondary', '#059669')
+            accent = colors.get('accent', '#34d399')
+            dark = colors.get('dark', '#0a0a0a')
+            light = colors.get('light', '#ecfdf5')
+            
+            typography = branding_data.get('typography', {})
+            heading_font = typography.get('headingFont', 'Poppins')
+            body_font = typography.get('bodyFont', 'Inter')
+            
+            # Update theme-color meta tag
+            content = re.sub(
+                r'<meta name="theme-color" content="[^"]*">',
+                f'<meta name="theme-color" content="{primary}">',
+                content
+            )
+            
+            # Update Tailwind config colors
+            content = re.sub(
+                r"500: '#[a-fA-F0-9]{6}'",
+                f"500: '{primary}'",
+                content
+            )
+            content = re.sub(
+                r"600: '#[a-fA-F0-9]{6}'",
+                f"600: '{secondary}'",
+                content
+            )
+            content = re.sub(
+                r"400: '#[a-fA-F0-9]{6}'",
+                f"400: '{accent}'",
+                content
+            )
+            content = re.sub(
+                r"50: '#[a-fA-F0-9]{6}'",
+                f"50: '{light}'",
+                content
+            )
+            
+            # Update scrollbar color
+            content = re.sub(
+                r"::-webkit-scrollbar-thumb \{ background: #[a-fA-F0-9]{6};",
+                f"::-webkit-scrollbar-thumb {{ background: {primary};",
+                content
+            )
+            
+            # Update gradient-text
+            content = re.sub(
+                r"background: linear-gradient\(135deg, #[a-fA-F0-9]{6} 0%, #[a-fA-F0-9]{6} 50%, #[a-fA-F0-9]{6} 100%\);",
+                f"background: linear-gradient(135deg, {primary} 0%, {accent} 50%, #6ee7b7 100%);",
+                content
+            )
+            
+            # Update font families
+            content = re.sub(
+                r"sans: \['[^']+', 'system-ui', 'sans-serif'\]",
+                f"sans: ['{body_font}', 'system-ui', 'sans-serif']",
+                content
+            )
+            content = re.sub(
+                r"display: \['[^']+', 'system-ui', 'sans-serif'\]",
+                f"display: ['{heading_font}', 'system-ui', 'sans-serif']",
+                content
+            )
+            
+            # Update Google Fonts link
+            content = re.sub(
+                r'href="https://fonts\.googleapis\.com/css2\?family=[^"]*"',
+                f'href="https://fonts.googleapis.com/css2?family={body_font.replace(" ", "+")}:wght@300;400;500;600;700&family={heading_font.replace(" ", "+")}:wght@600;700;800&display=swap"',
+                content
+            )
+            
+            # Write back
+            with open(index_path, 'w', encoding='utf-8') as f:
+                f.write(content)
+            
+            print(f"✓ Site regenerated with updated branding")
+            return True
+            
+        except Exception as e:
+            print(f"Warning: Could not regenerate site: {e}")
+            return False
     
     def build_navigation_from_config(self, site_config):
         """Build navigation array from site-config.json"""

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="{{SITE_DESCRIPTION}}">
+  <meta name="theme-color" content="#10b981">
+  
+  <!-- PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="{{SITE_NAME}}">
+  
+  <!-- Icons -->
+  <link rel="icon" type="image/png" href="assets/images/favicon.png">
+  <link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.json">
+  
+  <!-- Open Graph -->
+  <meta property="og:title" content="{{SITE_NAME}}">
+  <meta property="og:description" content="{{SITE_DESCRIPTION}}">
+  <meta property="og:image" content="assets/images/eileen-logo-badge.webp">
+  <meta property="og:type" content="website">
+  
+  <title>{{PAGE_TITLE}} | {{SITE_NAME}}</title>
+  
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              200: '#a7f3d0',
+              300: '#6ee7b7',
+              400: '#34d399',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+              800: '#065f46',
+              900: '#064e3b',
+              950: '#022c22',
+            },
+            dark: {
+              900: '#0a0a0a',
+              800: '#171717',
+              700: '#262626',
+              600: '#404040',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Poppins', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    }
+  </script>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0a0a0a; }
+    ::-webkit-scrollbar-thumb { background: #10b981; border-radius: 3px; }
+    
+    .glass {
+      background: rgba(10, 10, 10, 0.8);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    
+    .gradient-text {
+      background: linear-gradient(135deg, #10b981 0%, #34d399 50%, #6ee7b7 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    
+    .hero-overlay {
+      background: linear-gradient(180deg, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.7) 50%, rgba(10,10,10,1) 100%);
+    }
+    
+    .pulse-glow {
+      animation: pulse-glow 2s infinite;
+    }
+    
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 20px rgba(16, 185, 129, 0.4); }
+      50% { box-shadow: 0 0 40px rgba(16, 185, 129, 0.7); }
+    }
+    
+    .safe-area-top { padding-top: env(safe-area-inset-top); }
+    .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom); }
+    
+    [data-lang="es"] { display: none; }
+    html[lang="es"] [data-lang="en"] { display: none; }
+    html[lang="es"] [data-lang="es"] { display: block; }
+    html[lang="es"] span[data-lang="es"] { display: inline; }
+  </style>
+</head>
+
+<body class="bg-dark-900 text-white font-sans antialiased">
+  
+  <!-- Navigation -->
+  <nav class="fixed top-0 left-0 right-0 z-50 glass border-b border-white/10 safe-area-top">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-20 md:h-28">
+        <a href="#" class="flex items-center space-x-3">
+          <img src="assets/images/eileen-logo-badge.png" alt="{{SITE_NAME}}" class="h-24 md:h-32 w-auto">
+          <span class="font-display font-bold text-lg md:text-xl hidden sm:block">
+            <span class="text-brand-400">Devotion</span><span class="text-white">.Fit</span>
+          </span>
+        </a>
+        
+        <div class="hidden md:flex items-center space-x-8">
+          {{NAV_LINKS}}
+        </div>
+        
+        <div class="flex items-center space-x-4">
+          <!-- Language Toggle -->
+          <div class="flex items-center bg-dark-700 rounded-full p-1">
+            <button id="lang-en" class="px-3 py-1 text-sm font-medium rounded-full transition hover:text-brand-400 bg-brand-600 text-white" onclick="setLanguage('en')">EN</button>
+            <button id="lang-es" class="px-3 py-1 text-sm font-medium rounded-full transition hover:text-brand-400" onclick="setLanguage('es')">ES</button>
+          </div>
+          
+          <a href="#booking" class="hidden sm:inline-flex bg-brand-600 hover:bg-brand-500 px-5 py-2.5 rounded-full text-sm font-semibold transition transform hover:scale-105">
+            <span data-lang="en">Book Now</span><span data-lang="es">Reservar</span>
+          </a>
+          
+          <button id="mobile-menu-btn" class="md:hidden p-2 rounded-lg hover:bg-white/10 transition">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Mobile Menu -->
+    <div id="mobile-menu" class="hidden md:hidden border-t border-white/10">
+      <div class="px-4 py-4 space-y-3">
+        {{MOBILE_NAV_LINKS}}
+        <a href="#booking" class="block py-3 mt-4 bg-brand-600 hover:bg-brand-500 rounded-full text-center font-semibold transition">
+          <span data-lang="en">Book Now</span><span data-lang="es">Reservar Ahora</span>
+        </a>
+      </div>
+    </div>
+  </nav>
+  
+  <!-- Main Content -->
+  {{MAIN_CONTENT}}
+  
+  <!-- Footer -->
+  <footer class="py-12 bg-dark-900 border-t border-dark-700">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+        <div class="flex items-center space-x-3">
+          <img src="assets/images/eileen-logo-badge.webp" alt="{{SITE_NAME}}" class="h-10 w-auto">
+          <span class="font-display font-bold text-lg">
+            <span class="text-brand-400">Devotion</span><span class="text-white">.Fit</span>
+          </span>
+        </div>
+        <div class="flex items-center space-x-6 text-gray-400 text-sm">
+          <a href="#" class="hover:text-brand-400 transition"><span data-lang="en">Privacy Policy</span><span data-lang="es">Política de Privacidad</span></a>
+          <a href="#" class="hover:text-brand-400 transition"><span data-lang="en">Terms of Service</span><span data-lang="es">Términos de Servicio</span></a>
+        </div>
+        <p class="text-gray-500 text-sm">© {{CURRENT_YEAR}} {{SITE_NAME}} by Eileen</p>
+      </div>
+    </div>
+  </footer>
+  
+  <script src="assets/js/app.js"></script>
+</body>
+</html>

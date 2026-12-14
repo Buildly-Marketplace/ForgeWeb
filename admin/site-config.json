@@ -1,9 +1,9 @@
 {
   "site": {
-    "name": "NullRecords",
-    "url": "https://nullrecords.github.io/nullrecords-website",
-    "description": "NullRecords Art, Music, Publishing and more.",
-    "author": "NullRecords",
+    "name": "Devotion.Fit",
+    "url": "https://devotion.fit",
+    "description": "Personal Training & Fitness Coaching by Eileen. Transform your body and mind with personalized online and in-person training sessions.",
+    "author": "Eileen",
     "generator": "ForgeWeb v1.0.0",
     "support_url": "https://docs.buildly.io/forgeweb"
   },
@@ -13,7 +13,7 @@
       "https://cdn.tailwindcss.com"
     ],
     "custom_css": "",
-    "body_classes": "bg-gray-50"
+    "body_classes": "bg-dark-900 text-white"
   },
   "content": {
     "site_type": "business",
@@ -21,16 +21,16 @@
     "include_contact": true,
     "include_blog": true,
     "include_portfolio": false,
-    "include_services": false,
-    "include_sample_content": true
+    "include_services": true,
+    "include_sample_content": false
   },
   "branding": {
-    "primaryColor": "#1b5fa3",
-    "secondaryColor": "#144a84",
-    "accentColor": "#f9943b",
-    "darkColor": "#1F2937",
-    "lightColor": "#F3F4F6",
-    "font": "Inter"
+    "primaryColor": "#10b981",
+    "secondaryColor": "#059669",
+    "accentColor": "#34d399",
+    "darkColor": "#0a0a0a",
+    "lightColor": "#ecfdf5",
+    "font": "Poppins"
   },
   "social": {
     "defaultHashtags": [

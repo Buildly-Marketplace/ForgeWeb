@@ -1,10 +1,19 @@
 {
   "colors": {
-    "primary": "#1b5fa3",
-    "secondary": "#f9943b"
+    "primary": "#10b981",
+    "secondary": "#059669",
+    "accent": "#34d399",
+    "dark": "#0a0a0a",
+    "light": "#ecfdf5"
   },
   "typography": {
-    "headingFont": "Inter",
+    "headingFont": "Poppins",
     "bodyFont": "Inter"
+  },
+  "brand": {
+    "name": "Devotion.Fit",
+    "tagline": "Personal Training & Fitness Coaching",
+    "logo": "assets/images/eileen-logo-badge.webp",
+    "favicon": "assets/images/favicon.png"
   }
 }
