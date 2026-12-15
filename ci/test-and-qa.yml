@@ -96,6 +96,9 @@ jobs:
           pip install "psycopg[binary]"
           cd analytics && python -m unittest discover -s tests -v
 
+      - name: Admin tests (multi-site)
+        run: python -m unittest discover -s tests -v
+
       - name: Set up Node for the analytics Worker tests
         uses: actions/setup-node@v4
         with:

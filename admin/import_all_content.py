@@ -12,10 +12,14 @@ import os
 import json
 import sqlite3
 from pathlib import Path
+
+from sites import site_from_args
+
+SITE = site_from_args()  # --site ID with several sites
 from bs4 import BeautifulSoup
 
 def get_db():
-    db_path = os.path.join(os.path.dirname(__file__), 'forgeweb.db')
+    db_path = SITE.db_path
     return sqlite3.connect(db_path)
 
 def import_news_articles(conn, news_json_path):
@@ -115,16 +119,16 @@ def import_artists(conn, artists_html_path):
     print("Imported artists from artists.html.")
 
 def main():
-    base = Path(__file__).parent.parent.parent
+    base = Path(SITE.repo_root)
     conn = get_db()
     # News articles - prefer admin copy, fall back to root
-    news_path = str(Path(__file__).parent / 'news_articles.json')
+    news_path = str(Path(SITE.state_dir) / 'news_articles.json')
     if not os.path.exists(news_path):
         news_path = str(base / 'docs' / 'news_articles.json')
     import_news_articles(conn, news_path)
     import_daily_reports(conn, str(base / 'dashboard/daily_reports'))
     # Store items - prefer admin copy, fall back to docs
-    store_path = str(Path(__file__).parent / 'store_items.json')
+    store_path = str(Path(SITE.state_dir) / 'store_items.json')
     if not os.path.exists(store_path):
         store_path = str(base / 'docs' / 'store' / 'store_items.json')
     import_store_items(conn, store_path)

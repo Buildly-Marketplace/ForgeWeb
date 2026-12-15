@@ -6,7 +6,7 @@ Fixes: pages, navigation, articles, site_config, design_config, branding,
        social_media, and store_items tables.
 
 Run from the project root:
-    python3 forgeweb/admin/sync_db.py
+    python3 forgeweb/admin/sync_db.py [--site ID]
 """
 import os
 import json
@@ -14,9 +14,12 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = Path(SCRIPT_DIR).parent.parent
-DB_PATH = os.path.join(SCRIPT_DIR, 'forgeweb.db')
+from sites import site_from_args
+
+SITE = site_from_args()
+SCRIPT_DIR = SITE.state_dir  # the site's config files and database
+PROJECT_ROOT = Path(SITE.repo_root)
+DB_PATH = SITE.db_path
 NOW = datetime.utcnow().isoformat()
 
 

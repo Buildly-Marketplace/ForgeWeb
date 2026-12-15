@@ -1375,7 +1375,7 @@ Return ONLY the keywords separated by commas, no quotes, bullets, or numbering.`
                 content: content.substring(0, 1000) // Limit content for URL
             });
             
-            window.open(`social.html?${params.toString()}`, '_blank');
+            window.open(fwUrl(`social.html?${params.toString()}`), '_blank');
         }
         
         // Preview social posts

@@ -295,12 +295,13 @@ class ForgeWebDB:
         ''', (category, key, value_str))
         self.conn.commit()
     
-    def migrate_from_json(self):
-        """Migrate existing JSON configuration to database"""
+    def migrate_from_json(self, config_dir=None):
+        """Migrate existing JSON configuration (beside the database by default) to the database"""
         import os
         
         # Migrate site-config.json
-        site_config_path = 'admin/site-config.json'
+        config_dir = config_dir or os.path.dirname(os.path.abspath(self.db_path))
+        site_config_path = os.path.join(config_dir, 'site-config.json')
         if os.path.exists(site_config_path):
             with open(site_config_path, 'r') as f:
                 config = json.load(f)
@@ -330,7 +331,7 @@ class ForgeWebDB:
             print("✓ Migrated site-config.json to database")
         
         # Migrate branding-config.json
-        branding_config_path = 'admin/branding-config.json'
+        branding_config_path = os.path.join(config_dir, 'branding-config.json')
         if os.path.exists(branding_config_path):
             with open(branding_config_path, 'r') as f:
                 branding = json.load(f)
@@ -446,9 +447,10 @@ def get_db():
     return ForgeWebDB()
 
 if __name__ == '__main__':
-    # Initialize database and migrate from JSON if needed
+    # Initialize a site's database and migrate from JSON if needed (--site ID with several sites)
+    from sites import site_from_args
     print("Initializing ForgeWeb database...")
-    db = ForgeWebDB()
+    db = ForgeWebDB(site_from_args().db_path)
     db.migrate_from_json()
     db.close()
     print("✓ Database setup complete")

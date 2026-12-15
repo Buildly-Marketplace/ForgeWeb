@@ -15,6 +15,13 @@ NC='\033[0m' # No Color
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$SCRIPT_DIR"
 
+# Port: PORT from the environment, then .env, then 8000
+if [ -z "$PORT" ] && [ -f ".env" ]; then
+    PORT="$(sed -n 's/^PORT=\([0-9][0-9]*\).*/\1/p' .env | tail -1)"
+fi
+PORT="${PORT:-8000}"
+export PORT
+
 # Function to show usage
 show_usage() {
     echo -e "${BLUE}"
@@ -46,14 +53,25 @@ show_usage() {
     echo ""
 }
 
-# Function to check if server is running
-is_server_running() {
-    lsof -Pi :8000 -sTCP:LISTEN -t >/dev/null 2>&1
+# Any program listening on the port
+get_port_pid() {
+    lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | head -1
 }
 
-# Function to get server PID
+# This install's server only: the port may belong to another program or another ForgeWeb
 get_server_pid() {
-    lsof -Pi :8000 -sTCP:LISTEN -t 2>/dev/null || echo ""
+    local pid cwd
+    pid=$(get_port_pid)
+    [ -n "$pid" ] || return 0
+    cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+    if [ "$cwd" = "$(cd "$SCRIPT_DIR/admin" && pwd -P)" ] && ps -o command= -p "$pid" | grep -q "file-api.py"; then
+        echo "$pid"
+    fi
+}
+
+# Function to check if server is running
+is_server_running() {
+    [ -n "$(get_server_pid)" ]
 }
 
 # Function to stop server
@@ -136,7 +154,8 @@ setup_environment() {
     echo "  - python-dotenv (for configuration)"
     echo "  - pillow (for image processing)"
     echo "  - jinja2 (for template rendering)"
-    pip install requests python-dotenv pillow jinja2 --quiet
+    echo "  - pyyaml (for the site registry)"
+    pip install requests python-dotenv pillow jinja2 pyyaml --quiet
     echo -e "${GREEN}✓${NC} All packages installed"
 
     # Create necessary directories
@@ -148,7 +167,7 @@ setup_environment() {
     echo -e "${GREEN}✓${NC} Directories ready"
 
     # Initialize database if needed
-    if [ ! -f "admin/database.db" ] && [ -f "admin/database.py" ]; then
+    if [ ! -d "${FORGEWEB_SITES_DIR:-sites}" ] && [ ! -f "admin/forgeweb.db" ] && [ -f "admin/database.py" ]; then
         echo -e "${BLUE}Initializing database...${NC}"
         python3 admin/database.py
         echo -e "${GREEN}✓${NC} Database ready"
@@ -191,7 +210,7 @@ start_server() {
     if is_server_running; then
         echo -e "${YELLOW}⚠️  ForgeWeb server is already running!${NC}"
         echo ""
-        echo "Access it at: http://localhost:8000/admin/"
+        echo "Access it at: http://localhost:$PORT/admin/"
         echo ""
         read -p "Do you want to restart it? (y/n) " -n 1 -r
         echo ""
@@ -201,6 +220,12 @@ start_server() {
         else
             exit 0
         fi
+    fi
+
+    if [ -n "$(get_port_pid)" ]; then
+        echo -e "${RED}❌ Port $PORT is used by another program.${NC}"
+        echo "Set PORT=<free port> in .env and try again."
+        exit 1
     fi
 
     # Check if file-api.py exists
@@ -221,7 +246,7 @@ start_server() {
     echo ""
     echo -e "${BLUE}📍 Open your web browser and go to:${NC}"
     echo ""
-    echo -e "    ${YELLOW}http://localhost:8000/admin/${NC}"
+    echo -e "    ${YELLOW}http://localhost:$PORT/admin/${NC}"
     echo ""
     echo -e "${BLUE}💡 Tips:${NC}"
     echo "  • The admin interface will open where you can build your site"
@@ -233,7 +258,7 @@ start_server() {
 
     # Start the server
     cd admin
-    python3 file-api.py &
+    python3 file-api.py --port "$PORT" &
     SERVER_PID=$!
 
     # Wait a moment for server to start
@@ -255,7 +280,7 @@ show_status() {
     if is_server_running; then
         local pid=$(get_server_pid)
         echo -e "${GREEN}✓${NC} ForgeWeb server is running (PID: $pid)"
-        echo "  Access at: http://localhost:8000/admin/"
+        echo "  Access at: http://localhost:$PORT/admin/"
     else
         echo -e "${RED}❌${NC} ForgeWeb server is not running"
         echo "  Use '$0 start' to start it"
