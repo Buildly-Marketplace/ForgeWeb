@@ -218,13 +218,13 @@ end tell
             return
         
         # No start script - open Terminal in working directory
-        start_dir = service.working_dir or os.path.expanduser("~/Projects/me/dashboard/src")
+        start_dir = service.working_dir or os.path.expanduser("~/Projects/Personal/dashboard/src")
         
         # Fallback to common locations if working_dir not set
         if not service.working_dir:
             project_paths = [
-                "~/Projects/me/dashboard/src",
-                "~/Projects/me/dashboard",
+                "~/Projects/Personal/dashboard/src",
+                "~/Projects/Personal/dashboard",
                 "~/dashboard/src",
                 "~/dashboard",
             ]
