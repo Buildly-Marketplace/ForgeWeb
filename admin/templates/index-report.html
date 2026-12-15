@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+
+{% block title %}Index Report - ForgeWeb Admin{% endblock %}
+{% block page_id %}index-report{% endblock %}
+{% block page_title %}Operations & AI Index Report{% endblock %}
+{% block page_subtitle %}Review Join the Index responses, VMI scores, podcast interest, and report opt-ins.{% endblock %}
+
+{% block header_actions %}
+<button id="refresh-report" class="bg-admin-primary text-white px-4 py-2 rounded-lg hover:bg-admin-secondary transition-colors">
+    Refresh
+</button>
+<button id="export-report" class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors">
+    Export CSV
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-sm">
+            <p class="text-sm font-medium text-gray-500">Responses</p>
+            <p id="metric-total" class="mt-2 text-3xl font-bold text-gray-900">0</p>
+        </div>
+        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-sm">
+            <p class="text-sm font-medium text-gray-500">Avg Visibility</p>
+            <p id="metric-visibility" class="mt-2 text-3xl font-bold text-admin-primary">0</p>
+        </div>
+        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-sm">
+            <p class="text-sm font-medium text-gray-500">Avg Margin</p>
+            <p id="metric-margin" class="mt-2 text-3xl font-bold text-admin-primary">0</p>
+        </div>
+        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-sm">
+            <p class="text-sm font-medium text-gray-500">Avg Independence</p>
+            <p id="metric-independence" class="mt-2 text-3xl font-bold text-admin-primary">0</p>
+        </div>
+        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-sm">
+            <p class="text-sm font-medium text-gray-500">Report Opt-ins</p>
+            <p id="metric-opt-ins" class="mt-2 text-3xl font-bold text-admin-accent">0</p>
+        </div>
+    </section>
+
+    <section class="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+        <div class="bg-white rounded-lg border border-gray-200 shadow-sm">
+            <div class="border-b border-gray-200 px-5 py-4">
+                <h2 class="text-lg font-semibold text-gray-900">Submissions</h2>
+                <p class="text-sm text-gray-500">Select a row to inspect every answer.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Company</th>
+                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Contact</th>
+                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Submitted</th>
+                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Scores</th>
+                        </tr>
+                    </thead>
+                    <tbody id="submission-rows" class="divide-y divide-gray-200">
+                        <tr>
+                            <td colspan="4" class="px-5 py-8 text-center text-sm text-gray-500">Loading submissions...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <aside class="bg-white rounded-lg border border-gray-200 shadow-sm">
+            <div class="border-b border-gray-200 px-5 py-4">
+                <h2 class="text-lg font-semibold text-gray-900">Response Detail</h2>
+                <p id="detail-subtitle" class="text-sm text-gray-500">Choose a submission.</p>
+            </div>
+            <div id="submission-detail" class="max-h-[680px] overflow-y-auto p-5">
+                <p class="text-sm text-gray-500">No response selected yet.</p>
+            </div>
+        </aside>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/assets/js/index-survey.js"></script>
+<script>
+let indexSubmissions = [];
+let questionMap = {};
+
+document.addEventListener('DOMContentLoaded', () => {
+    questionMap = buildQuestionMap();
+    document.getElementById('refresh-report').addEventListener('click', loadReport);
+    document.getElementById('export-report').addEventListener('click', exportCsv);
+    document.getElementById('submission-rows').addEventListener('click', event => {
+        const button = event.target.closest('[data-submission-id]');
+        if (!button) return;
+        const submission = indexSubmissions.find(item => String(item.id) === button.dataset.submissionId);
+        if (submission) renderDetail(submission);
+    });
+    loadReport();
+});
+
+function buildQuestionMap() {
+    const map = {};
+    const questions = (window.INDEX_SURVEY && window.INDEX_SURVEY.questions) || [];
+    questions.forEach(question => {
+        map[question.name] = question;
+    });
+    return map;
+}
+
+async function loadReport() {
+    const tbody = document.getElementById('submission-rows');
+    tbody.innerHTML = '<tr><td colspan="4" class="px-5 py-8 text-center text-sm text-gray-500">Loading submissions...</td></tr>';
+    try {
+        const response = await fetch('/api/index-submissions');
+        if (!response.ok) throw new Error('Unable to load report');
+        const payload = await response.json();
+        indexSubmissions = payload.submissions || [];
+        renderSummary(payload.summary || {});
+        renderRows(indexSubmissions);
+        if (indexSubmissions[0]) renderDetail(indexSubmissions[0]);
+    } catch (error) {
+        tbody.innerHTML = '<tr><td colspan="4" class="px-5 py-8 text-center text-sm text-red-600">Unable to load Index submissions.</td></tr>';
+        showNotification('Unable to load Index report', 'error');
+    }
+}
+
+function renderSummary(summary) {
+    const averages = summary.averages || {};
+    setText('metric-total', summary.total || 0);
+    setText('metric-visibility', scoreText(averages.visibility));
+    setText('metric-margin', scoreText(averages.margin));
+    setText('metric-independence', scoreText(averages.independence));
+    setText('metric-opt-ins', summary.report_opt_ins || 0);
+}
+
+function renderRows(submissions) {
+    const tbody = document.getElementById('submission-rows');
+    if (!submissions.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="px-5 py-8 text-center text-sm text-gray-500">No Index responses yet.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = submissions.map(item => {
+        const data = item.data || {};
+        const scores = item.scores || {};
+        return `
+            <tr class="hover:bg-gray-50">
+                <td class="px-5 py-4">
+                    <button class="text-left font-semibold text-admin-primary hover:underline" data-submission-id="${escapeHtml(item.id)}">
+                        ${escapeHtml(data.company_name || item.company_name || 'Unnamed company')}
+                    </button>
+                    <div class="text-xs text-gray-500">${escapeHtml(labelAnswer('annual_revenue_band', data.annual_revenue_band))}</div>
+                </td>
+                <td class="px-5 py-4 text-sm text-gray-700">
+                    <div>${escapeHtml(data.contact_name_role || item.contact_name_role || '')}</div>
+                    <div class="text-xs text-gray-500">${escapeHtml(data.contact_email || item.contact_email || '')}</div>
+                </td>
+                <td class="px-5 py-4 text-sm text-gray-500">${escapeHtml(formatDate(item.submitted_at))}</td>
+                <td class="px-5 py-4">
+                    <div class="flex flex-wrap gap-1.5">
+                        ${scoreBadge('V', scores.visibility)}
+                        ${scoreBadge('M', scores.margin)}
+                        ${scoreBadge('I', scores.independence)}
+                        ${scoreBadge('AI', scores.ai_readiness)}
+                    </div>
+                </td>
+            </tr>`;
+    }).join('');
+}
+
+function renderDetail(submission) {
+    const data = submission.data || {};
+    const scores = submission.scores || {};
+    document.getElementById('detail-subtitle').textContent = `${data.company_name || 'Unnamed company'} | ${formatDate(submission.submitted_at)}`;
+    const sections = (window.INDEX_SURVEY && window.INDEX_SURVEY.sections) || [];
+    const scoreHtml = `
+        <div class="mb-5 grid grid-cols-2 gap-3">
+            ${detailScore('Visibility', scores.visibility)}
+            ${detailScore('Margin', scores.margin)}
+            ${detailScore('Independence', scores.independence)}
+            ${detailScore('AI readiness', scores.ai_readiness)}
+        </div>`;
+
+    const answersHtml = sections.map(section => `
+        <section class="mb-6">
+            <h3 class="mb-3 text-sm font-bold uppercase tracking-wide text-gray-500">${escapeHtml(section.title)}</h3>
+            <div class="space-y-3">
+                ${section.questions.map(question => answerBlock(question, data)).join('')}
+            </div>
+        </section>
+    `).join('');
+
+    document.getElementById('submission-detail').innerHTML = scoreHtml + answersHtml;
+}
+
+function answerBlock(question, data) {
+    const answer = labelAnswer(question.name, data[question.name]);
+    const other = data[`${question.name}_other`] ? `<div class="mt-1 text-sm text-gray-500">Other: ${escapeHtml(data[`${question.name}_other`])}</div>` : '';
+    return `
+        <div class="rounded-lg border border-gray-200 p-3">
+            <div class="text-xs font-semibold uppercase tracking-wide text-gray-500">${escapeHtml(question.label)}</div>
+            <div class="mt-1 text-sm text-gray-900">${escapeHtml(answer || 'No answer')}</div>
+            ${other}
+        </div>`;
+}
+
+function labelAnswer(name, value) {
+    const question = questionMap[name];
+    if (!question) return Array.isArray(value) ? value.join(', ') : (value || '');
+    const labels = {};
+    (question.options || []).forEach(option => {
+        labels[option.value] = option.label;
+    });
+    if (Array.isArray(value)) {
+        return value.map(item => labels[item] || item).filter(Boolean).join(', ');
+    }
+    return labels[value] || value || '';
+}
+
+function scoreBadge(label, value) {
+    return `<span class="inline-flex rounded-full bg-gray-100 px-2 py-1 text-xs font-bold text-gray-700">${label} ${scoreText(value)}</span>`;
+}
+
+function detailScore(label, value) {
+    return `<div class="rounded-lg bg-gray-50 p-3"><div class="text-xs font-semibold text-gray-500">${escapeHtml(label)}</div><div class="mt-1 text-2xl font-bold text-gray-900">${scoreText(value)}</div></div>`;
+}
+
+function scoreText(value) {
+    return Number.isFinite(Number(value)) ? String(Math.round(Number(value))) : '0';
+}
+
+function setText(id, value) {
+    document.getElementById(id).textContent = value;
+}
+
+function formatDate(value) {
+    if (!value) return '';
+    const date = new Date(String(value).replace(' ', 'T') + 'Z');
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function exportCsv() {
+    if (!indexSubmissions.length) {
+        showNotification('No submissions to export', 'error');
+        return;
+    }
+    const questions = (window.INDEX_SURVEY && window.INDEX_SURVEY.questions) || [];
+    const headers = ['id', 'submitted_at', 'visibility', 'margin', 'independence', 'ai_readiness'].concat(questions.map(question => question.label));
+    const rows = indexSubmissions.map(item => {
+        const data = item.data || {};
+        const scores = item.scores || {};
+        return [
+            item.id,
+            item.submitted_at,
+            scores.visibility,
+            scores.margin,
+            scores.independence,
+            scores.ai_readiness
+        ].concat(questions.map(question => labelAnswer(question.name, data[question.name])));
+    });
+    const csv = [headers].concat(rows).map(row => row.map(csvCell).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'first-city-foundry-index-report.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+}
+
+function csvCell(value) {
+    const text = String(value == null ? '' : value);
+    return `"${text.replace(/"/g, '""')}"`;
+}
+
+function escapeHtml(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+</script>
+{% endblock %}
