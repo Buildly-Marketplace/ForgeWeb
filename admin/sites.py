@@ -202,18 +202,22 @@ class SiteManager:
         return sites
 
     def _registry_entries(self):
-        if not os.path.isfile(self.registry_file):
-            if self._registry_required:
-                print(f"⚠️  Site registry not found: {self.registry_file}")
+        """Registry entries; [] when there is no registry.
+
+        A registry that exists or is configured but cannot be read is an error. Falling back
+        to folder names would give sites other ids, and so other (empty) saved state.
+        """
+        if not self._registry_required and not os.path.isfile(self.registry_file):
             return []
         try:
             stamp = os.stat(self.registry_file).st_mtime_ns
             if self._registry_stamp != stamp:
                 self._registry, self._registry_stamp = load_registry(self.registry_file), stamp
             return self._registry
+        except SiteError:
+            raise
         except Exception as e:
-            print(f"⚠️  Site registry not read: {e}")
-            return []
+            raise SiteError(f"Site registry {self.registry_file} could not be read: {e}")
 
     def _add(self, sites, site_id, name, repo_root, publish_dir, url):
         if not SITE_ID_RE.match(site_id):

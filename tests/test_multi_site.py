@@ -85,6 +85,14 @@ class RegistryTest(Workspace):
         m = self.manager(FORGEWEB_SITES_FILE="")
         self.assertEqual([s.id for s in m.all()], ["alpha-web", "beta-web"])
 
+    def test_unreadable_registry_is_an_error_not_a_fallback(self):
+        # Folder-name ids would point at different, empty saved state.
+        missing = self.manager(FORGEWEB_SITES_FILE=os.path.join(self.tmp, "missing.json"))
+        write(self.registry, "{broken")
+        for m in (missing, self.manager()):
+            with self.assertRaises(fw_sites.SiteError):
+                m.all()
+
     def test_yaml_registry(self):
         try:
             import yaml
@@ -218,6 +226,14 @@ class ServerTest(Workspace):
         self.assertIn('const FW_SITE = "beta"', html)
         self.assertIn('<option value="beta" selected>', html)
         self.assertIn("Beta home", self.request("GET", "/")[1])  # preview follows the opened site
+
+    def test_unreadable_registry_is_reported(self):
+        write(self.registry, "{broken")
+        status, html = self.request("GET", "/admin/")
+        self.assertEqual(status, 200)
+        self.assertIn("could not be read", html)
+        self.assertEqual(self.request("GET", "/api/sites")[0], 500)
+        write(self.registry, '{"sites": []}')
 
     def test_every_admin_page_renders_for_a_site(self):
         for name in sorted(os.listdir(os.path.join(ADMIN, "templates"))):

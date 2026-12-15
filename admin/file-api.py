@@ -122,15 +122,25 @@ class ForgeWebHandler(BaseHTTPRequestHandler):
         return True
 
     def serve_site_picker(self):
-        self.render_template('site-picker.html', sites=self.sites.all(), sites_dir=self.sites.sites_dir)
+        sites, error = [], ''
+        try:
+            sites = self.sites.all()
+        except SiteError as e:
+            error = str(e)
+        self.render_template('site-picker.html', sites=sites, error=error, sites_dir=self.sites.sites_dir)
 
     def handle_sites_list(self):
         """GET /api/sites — the managed sites (works before one is selected)."""
+        try:
+            sites = self.sites.all()
+        except SiteError as e:
+            self.send_json_error(500, str(e))
+            return
         self.send_json_response({
             'multi': self.sites.multi,
             'sites': [{'id': s.id, 'name': s.name, 'url': s.url, 'website_root': s.website_root,
                        'has_homepage': os.path.isfile(os.path.join(s.website_root, 'index.html'))}
-                      for s in self.sites.all()],
+                      for s in sites],
         })
 
     def _initialize_repo(self):
