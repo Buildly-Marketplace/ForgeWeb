@@ -8,11 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- 🗂️ **Multi-site mode** (see `devdocs/MULTI-SITE.md`): one ForgeWeb manages every site checkout
+  in `sites/`, with a site switcher, an optional shared registry, and separate content, database,
+  config, branding and git per site. Single-site installs work as before.
 - 📊 **First-party analytics** (`analytics/`, see `devdocs/ANALYTICS.md`): a ~1 KB cookieless
   beacon that ForgeWeb injects into built pages, a collector with pluggable storage
   (Cloudflare Worker + D1 by default, local JSON store, PostgreSQL), daily-salted visitor
   hashing with no IP/user-agent kept, bot filtering, a per-site origin allowlist, a
   token-protected stats API, and an **Analytics** page in the admin.
+
+### Changed
+- `ops/startup.sh` uses `PORT` from `.env`, and `stop` only stops this install's server. It used
+  to stop whatever program was listening on port 8000.
+
+### Fixed
+- `/admin/` no longer serves files outside `admin/` (such as `.env`), databases or saved config,
+  and the page editor API refuses dotfiles and `.git`.
 
 ## [0.5.0] - 2025-10-21
 

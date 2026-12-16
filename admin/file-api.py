@@ -20,14 +20,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from jinja2 import Environment, FileSystemLoader, TemplateNotFound
 
-# Import database
-try:
-    from database import ForgeWebDB
-    db = ForgeWebDB()
-    print("✓ Database connected")
-except Exception as e:
-    print(f"⚠️  Database initialization failed: {e}")
-    db = None
+from sites import SiteError, SiteManager, is_forgeweb_install
 
 try:
     import analytics_api
@@ -52,7 +45,15 @@ except ImportError:
     load_dotenv = None
     print("⚠️  python-dotenv not installed. Using system environment variables only.")
 
+SITE_PARAM = 'fw_site'
+SITE_HEADER = 'X-ForgeWeb-Site'
+
+
 class ForgeWebHandler(BaseHTTPRequestHandler):
+    # Shared by all requests; built on first use so .env is loaded first.
+    sites = None
+    last_site_id = ''  # last site opened in the browser; page views and previews only
+
     def __init__(self, *args, **kwargs):
         self.admin_dir = os.path.dirname(os.path.abspath(__file__))
         # ForgeWeb directory (parent of admin/)
@@ -67,32 +68,84 @@ class ForgeWebHandler(BaseHTTPRequestHandler):
             trim_blocks=True,
             lstrip_blocks=True
         )
-        repo_root = os.path.dirname(forge_web_dir)
-
-        # Allow WEBSITE_ROOT env var to override the default docs/ folder.
-        # Set WEBSITE_ROOT=.. in ForgeWeb/.env to manage content in the repo root.
-        website_root_env = os.getenv('WEBSITE_ROOT', '').strip()
-        if website_root_env:
-            self.website_root = os.path.abspath(os.path.join(forge_web_dir, website_root_env))
-        else:
-            # GitHub Pages branch deploys expect site content in `docs/`.
-            # Always use `docs/` as the website root (create it if missing).
-            self.website_root = os.path.join(repo_root, 'docs')
-        os.makedirs(self.website_root, exist_ok=True)
-
-        # Create expected docs subdirectories if they are missing
-        os.makedirs(os.path.join(self.website_root, 'articles'), exist_ok=True)
-        os.makedirs(os.path.join(self.website_root, 'assets', 'css'), exist_ok=True)
-        os.makedirs(os.path.join(self.website_root, 'assets', 'images'), exist_ok=True)
-        
-        # Initialize repo with .gitignore if it doesn't exist
-        self._initialize_repo()
-        
+        if ForgeWebHandler.sites is None:
+            ForgeWebHandler.sites = SiteManager(forge_web_dir)
+        self.site = None
         super().__init__(*args, **kwargs)
-    
+
+    # ── Site selection ─────────────────────────────────────
+
+    def _use_site(self, site):
+        """Point this request at one site: content, database, config and git."""
+        self.site = self.sites.prepare(site)
+        self.state_dir = site.state_dir
+        self.website_root = site.website_root
+        self.db = site.db
+        if site.single:
+            # Create the docs/ layout GitHub Pages expects if it is missing.
+            for sub in (('articles',), ('assets', 'css'), ('assets', 'images')):
+                os.makedirs(os.path.join(self.website_root, *sub), exist_ok=True)
+            self._initialize_repo()
+
+    def _requested_site_id(self):
+        """The site this request is for.
+
+        Admin pages send the header with every API call and put the parameter on their
+        links, so a page always works on the site it was opened for. The last opened site
+        only fills in for page views and previews (their images and CSS carry neither); it
+        is never used for writes, because another tab may have changed it.
+        """
+        site_id = (self.headers.get(SITE_HEADER) or '').strip()
+        if site_id or self.path.startswith('/api/'):
+            return site_id
+        param = parse_qs(urlparse(self.path).query).get(SITE_PARAM)
+        if param:
+            return param[0]
+        return ForgeWebHandler.last_site_id if self.command == 'GET' else ''
+
+    def _select_site(self):
+        """Choose the site for this request. Returns False when a reply was already sent."""
+        if not self.sites.multi:
+            self._use_site(self.sites.get())
+            return True
+        site_id = self._requested_site_id()
+        try:
+            self._use_site(self.sites.get(site_id))
+        except SiteError as e:
+            if self.path.startswith('/api/') or self.command != 'GET':
+                self.send_json_error(404 if site_id else 400, str(e))
+            else:
+                self.serve_site_picker()
+            return False
+        if not self.path.startswith('/api/'):
+            ForgeWebHandler.last_site_id = site_id
+        return True
+
+    def serve_site_picker(self):
+        sites, error = [], ''
+        try:
+            sites = self.sites.all()
+        except SiteError as e:
+            error = str(e)
+        self.render_template('site-picker.html', sites=sites, error=error, sites_dir=self.sites.sites_dir)
+
+    def handle_sites_list(self):
+        """GET /api/sites — the managed sites (works before one is selected)."""
+        try:
+            sites = self.sites.all()
+        except SiteError as e:
+            self.send_json_error(500, str(e))
+            return
+        self.send_json_response({
+            'multi': self.sites.multi,
+            'sites': [{'id': s.id, 'name': s.name, 'url': s.url, 'website_root': s.website_root,
+                       'has_homepage': os.path.isfile(os.path.join(s.website_root, 'index.html'))}
+                      for s in sites],
+        })
+
     def _initialize_repo(self):
         """Initialize GitHub Pages repository with .gitignore"""
-        repo_root = os.path.dirname(os.path.dirname(self.admin_dir))
+        repo_root = self.site.repo_root
         gitignore_path = os.path.join(repo_root, '.gitignore')
         
         if not os.path.exists(gitignore_path):
@@ -156,7 +209,7 @@ Thumbs.db
         }
         
         # Load from site-config.json
-        site_config_path = os.path.join(self.admin_dir, 'site-config.json')
+        site_config_path = os.path.join(self.state_dir, 'site-config.json')
         if os.path.exists(site_config_path):
             try:
                 with open(site_config_path, 'r', encoding='utf-8') as f:
@@ -167,7 +220,7 @@ Thumbs.db
                 print(f"Warning: Could not load site-config.json: {e}")
         
         # Load from branding-config.json (takes precedence)
-        branding_config_path = os.path.join(self.admin_dir, 'branding-config.json')
+        branding_config_path = os.path.join(self.state_dir, 'branding-config.json')
         if os.path.exists(branding_config_path):
             try:
                 with open(branding_config_path, 'r', encoding='utf-8') as f:
@@ -189,13 +242,16 @@ Thumbs.db
     
     def get_config_value(self, key, default=None):
         """Get configuration value from environment or config file"""
-        # First check environment variables
-        env_value = os.getenv(key)
+        # The site's own .env, then (single-site installs) the process environment.
+        # With several sites, shared variables such as LOGO_PATH would leak between them.
+        env_value = self.site.env().get(key)
+        if env_value is None and self.site.single:
+            env_value = os.getenv(key)
         if env_value is not None:
             return env_value
         
         # Then check site config
-        config_path = os.path.join(self.admin_dir, 'site-config.json')
+        config_path = os.path.join(self.state_dir, 'site-config.json')
         if os.path.exists(config_path):
             try:
                 with open(config_path, 'r') as f:
@@ -209,7 +265,20 @@ Thumbs.db
     def do_GET(self):
         """Handle GET requests for both admin and preview"""
         parsed_path = urlparse(self.path)
-        
+
+        if parsed_path.path == '/api/sites':
+            self.handle_sites_list()
+            return
+        # Shared admin assets (css, js, images) do not depend on a site
+        if parsed_path.path.startswith(('/admin/css/', '/admin/js/')):
+            self.serve_admin_file(parsed_path.path)
+            return
+        if self.sites.multi and parsed_path.path == '/admin/sites.html':
+            self.serve_site_picker()
+            return
+        if not self._select_site():
+            return
+
         # Handle /admin redirect (without trailing slash)
         if self.path == '/admin':
             self.send_response(301)
@@ -222,7 +291,7 @@ Thumbs.db
             self.serve_admin_file(parsed_path.path)
         elif self.path.startswith('/preview/'):
             # Serve preview of generated site
-            preview_path = self.path.replace('/preview/', '')
+            preview_path = parsed_path.path.replace('/preview/', '')
             self.serve_preview_file(preview_path)
         elif self.path.startswith('/api/analytics/'):
             self.handle_analytics_get(parsed_path)
@@ -235,6 +304,8 @@ Thumbs.db
 
     def do_POST(self):
         """Handle POST requests for API endpoints"""
+        if not self._select_site():
+            return
         if self.path == '/api/github/commit':
             self.handle_github_commit()
         elif self.path == '/api/github/push':
@@ -276,6 +347,8 @@ Thumbs.db
     
     def do_PUT(self):
         """Handle PUT requests for updates"""
+        if not self._select_site():
+            return
         if self.path.startswith('/api/navigation/'):
             self.handle_navigation_update()
         else:
@@ -283,6 +356,8 @@ Thumbs.db
     
     def do_DELETE(self):
         """Handle DELETE requests"""
+        if not self._select_site():
+            return
         if self.path.startswith('/api/navigation/'):
             self.handle_navigation_delete()
         else:
@@ -342,9 +417,17 @@ Thumbs.db
             if self.render_template(template_pages[file_path], **context):
                 return
         
-        # Fall back to serving static files (CSS, JS, images, etc.)
-        full_path = os.path.join(self.admin_dir, file_path)
-        
+        if file_path == 'site-config.json':
+            full_path = os.path.join(self.state_dir, file_path)
+        else:
+            # Fall back to serving static files (CSS, JS, images, etc.)
+            full_path = os.path.realpath(os.path.join(self.admin_dir, file_path))
+            rel = os.path.relpath(full_path, os.path.realpath(self.admin_dir))
+            # Never the .env beside admin/, the database or saved config (they hold tokens)
+            if rel.startswith('..') or rel.endswith(('.db', '.json')) or '/.' in f'/{rel}':
+                self.send_error(404, f"Admin file not found: {file_path}")
+                return
+
         if os.path.exists(full_path) and os.path.isfile(full_path):
             self.serve_file(full_path)
         else:
@@ -359,28 +442,35 @@ Thumbs.db
             'page_count': 0,
             'article_count': 0,
             'nav_count': 0,
-            'branding': {}
+            'branding': {},
+            'multi_site': self.sites.multi,
+            'site_id': '' if self.site.single else self.site.id,
+            'site_root': self.website_root,
+            'sites': self.sites.all() if self.sites.multi else [],
         }
-        
+        if self.sites.multi:
+            context['site_name'] = self.site.name
+            context['site_url'] = self.site.url
+
         # Add site config and counts if available
-        if db:
+        if self.db:
             # Load common site settings
-            site_name = db.get_site_config('site_name')
+            site_name = self.db.get_site_config('site_name')
             if site_name:
                 context['site_name'] = site_name
             
-            site_config = db.get_site_config('site')
+            site_config = self.db.get_site_config('site')
             if isinstance(site_config, dict):
                 context['site_name'] = site_config.get('name', context['site_name'])
                 context['site_url'] = site_config.get('url', '')
             
-            site_url = db.get_site_config('site_url')
+            site_url = self.db.get_site_config('site_url')
             if site_url:
                 context['site_url'] = site_url
             
             # Load branding for templates
             try:
-                branding_data = db.get_site_config('branding')
+                branding_data = self.db.get_site_config('branding')
                 if isinstance(branding_data, dict):
                     context['branding'] = {
                         'primary_color': branding_data.get('primaryColor', ''),
@@ -392,17 +482,17 @@ Thumbs.db
             
             # Load counts for dashboard
             try:
-                pages = db.get_all_pages()
+                pages = self.db.get_all_pages()
                 context['page_count'] = len(pages) if pages else 0
             except Exception:
                 pass
             try:
-                articles = db.get_all_articles()
+                articles = self.db.get_all_articles()
                 context['article_count'] = len(articles) if articles else 0
             except Exception:
                 pass
             try:
-                nav_items = db.get_navigation_items(active_only=False)
+                nav_items = self.db.get_navigation_items(active_only=False)
                 context['nav_count'] = len(nav_items) if nav_items else 0
             except Exception:
                 pass
@@ -415,20 +505,26 @@ Thumbs.db
     def _is_private_site_path(self, full_path):
         """True for files a site preview must never serve.
 
-        When WEBSITE_ROOT is the repo root (sites that publish from /), the root also
-        holds ForgeWeb itself (its .env carries tokens) and .git, so refuse anything
-        inside the ForgeWeb install, any dotfile or dot-directory, and anything that
-        resolves outside the website root.
+        When the repo root is published, the root also holds .git and maybe a copy of
+        ForgeWeb (its .env carries tokens), so refuse any ForgeWeb install, any dotfile or
+        dot-directory, and anything that resolves outside the website root.
         """
         real = os.path.realpath(full_path)
         root = os.path.realpath(self.website_root)
         if real != root and not real.startswith(root + os.sep):
             return True
         forge = self._forge_dir()
-        if real == forge or real.startswith(forge + os.sep):
+        # In multi-site mode the site itself is inside ForgeWeb (sites/<checkout>).
+        if not (root + os.sep).startswith(forge + os.sep) and (real + os.sep).startswith(forge + os.sep):
             return True
-        rel = os.path.relpath(real, root)
-        return any(part.startswith('.') for part in rel.split(os.sep) if part not in ('', '.'))
+        folder = root
+        for part in os.path.relpath(real, root).split(os.sep):
+            if part in ('', '.'):
+                continue
+            folder = os.path.join(folder, part)
+            if part.startswith('.') or is_forgeweb_install(folder):
+                return True
+        return False
 
     def serve_site_file(self, path):
         """Serve generated site files, mapping directory requests to index.html"""
@@ -599,10 +695,10 @@ Thumbs.db
             rel_path = f'{target_dir}/{safe_name}'
 
             # Track in database
-            if db:
+            if self.db:
                 try:
                     mime = self.guess_type_for_ext(ext)
-                    db.execute(
+                    self.db.execute(
                         'INSERT INTO media (filename, file_path, mime_type, file_size) VALUES (?, ?, ?, ?)',
                         (safe_name, rel_path, mime, len(file_data))
                     )
@@ -635,9 +731,9 @@ Thumbs.db
     def _get_ai_provider_config(self):
         """Read AI provider config from the settings stored in localStorage-style JSON or DB."""
         config = {'providers': {}, 'active': None}
-        if db:
+        if self.db:
             try:
-                row = db.get_site_config('ai_providers')
+                row = self.db.get_site_config('ai_providers')
                 if row:
                     config['providers'] = row
                     for name, prov in row.items():
@@ -785,7 +881,10 @@ Thumbs.db
             # Clean and validate path
             clean_path = self.clean_path(file_path)
             full_path = os.path.join(self.website_root, clean_path)
-            
+            if self._is_private_site_path(full_path):
+                self.send_json_error(403, "Invalid file path")
+                return
+
             # Ensure directory exists
             dir_path = os.path.dirname(full_path)
             if not os.path.exists(dir_path):
@@ -852,11 +951,11 @@ Thumbs.db
             custom_css = data.get('custom_css', '')
             
             # Save to database if available
-            if db:
-                db.set_design_config(system_name, cdn_urls, body_classes, custom_css)
+            if self.db:
+                self.db.set_design_config(system_name, cdn_urls, body_classes, custom_css)
             
             # Also save to JSON for backward compatibility
-            config_path = os.path.join(self.admin_dir, 'site-config.json')
+            config_path = os.path.join(self.state_dir, 'site-config.json')
             config = {}
             if os.path.exists(config_path):
                 with open(config_path, 'r') as f:
@@ -896,25 +995,25 @@ Thumbs.db
                 return
             elif self.path == '/api/navigation':
                 # Get all navigation items
-                if not db:
+                if not self.db:
                     self.send_json_error(500, 'Database not available')
                     return
                 
-                nav_items = db.get_navigation_items(active_only=False)
+                nav_items = self.db.get_navigation_items(active_only=False)
                 self.send_json_response({'navigation': nav_items})
             elif self.path == '/api/articles-list':
                 # Get all articles
-                if not db:
+                if not self.db:
                     self.send_json_error(500, 'Database not available')
                     return
-                articles = db.get_all_articles()
+                articles = self.db.get_all_articles()
                 self.send_json_response({'articles': articles})
             elif self.path == '/api/branding':
                 branding_config = self.load_branding_config()
                 self.send_json_response(branding_config)
             elif self.path == '/api/design-system':
                 # Return design system configuration
-                config_path = os.path.join(self.admin_dir, 'site-config.json')
+                config_path = os.path.join(self.state_dir, 'site-config.json')
                 design_config = {}
                 if os.path.exists(config_path):
                     with open(config_path, 'r') as f:
@@ -922,8 +1021,8 @@ Thumbs.db
                         design_config = config.get('design', {})
                 
                 # Also try to get from database
-                if db and not design_config:
-                    db_config = db.get_design_config()
+                if self.db and not design_config:
+                    db_config = self.db.get_design_config()
                     if db_config:
                         design_config = db_config
                 
@@ -936,6 +1035,7 @@ Thumbs.db
                     'status': 'running',
                     'admin_url': '/admin/',
                     'website_root': self.website_root,
+                    'site': self.site.id,
                     'has_homepage': has_homepage
                 })
             elif self.path == '/api/preview-url':
@@ -957,6 +1057,10 @@ Thumbs.db
                 
                 file_path = os.path.join(self.website_root, filename)
                 
+                if self._is_private_site_path(file_path):
+                    self.send_json_error(403, 'Invalid file path')
+                    return
+
                 if os.path.exists(file_path) and os.path.isfile(file_path):
                     with open(file_path, 'r', encoding='utf-8') as f:
                         content = f.read()
@@ -968,15 +1072,14 @@ Thumbs.db
                 files = []
                 
                 if os.path.exists(self.website_root):
-                    forge_dir = self._forge_dir()
                     for root, dirs, filenames in os.walk(self.website_root):
-                        # Skip ForgeWeb itself (inside the root when the site publishes
+                        # Skip copies of ForgeWeb (inside the root when the site publishes
                         # from /), hidden folders such as .git, and build/vendor folders.
                         dirs[:] = [
                             d for d in dirs
                             if not d.startswith('.')
                             and d not in ('node_modules', '__pycache__')
-                            and os.path.realpath(os.path.join(root, d)) != forge_dir
+                            and not is_forgeweb_install(os.path.join(root, d))
                         ]
                         for filename in filenames:
                             if filename.endswith('.html'):
@@ -1006,11 +1109,11 @@ Thumbs.db
                 # Load site configuration from database only
                 site_config = {}
                 
-                if db:
+                if self.db:
                     # Load from database
-                    site_data = db.get_site_config('site')
-                    github_data = db.get_site_config('github')
-                    content_data = db.get_site_config('content')
+                    site_data = self.db.get_site_config('site')
+                    github_data = self.db.get_site_config('github')
+                    content_data = self.db.get_site_config('content')
                     
                     if site_data:
                         site_config['site'] = site_data
@@ -1080,7 +1183,7 @@ Thumbs.db
 
     def update_site_config(self, site_data):
         """Update site configuration"""
-        config_path = os.path.join(self.admin_dir, 'site-config.json')
+        config_path = os.path.join(self.state_dir, 'site-config.json')
         
         # Load existing config
         if os.path.exists(config_path):
@@ -1116,10 +1219,10 @@ Thumbs.db
         })
         
         # Also save to database if available
-        if db:
-            db.set_site_config('site', config['site'])
-            db.set_site_config('github', config['github'])
-            db.set_site_config('content', config['content'])
+        if self.db:
+            self.db.set_site_config('site', config['site'])
+            self.db.set_site_config('github', config['github'])
+            self.db.set_site_config('content', config['content'])
             print("✓ Site configuration saved to database")
         
         # Save updated config
@@ -1167,7 +1270,7 @@ Thumbs.db
                 pages_generated.append('contact.html')
             
             # Create navigation items in database based on selected pages
-            if db:
+            if self.db:
                 self.create_navigation_from_site_config(site_data)
             
             return {
@@ -1507,7 +1610,7 @@ Sitemap: {site_url}/sitemap.xml"""
         """Load current branding configuration"""
         try:
             # Check for branding config file
-            branding_path = os.path.join(self.admin_dir, 'branding-config.json')
+            branding_path = os.path.join(self.state_dir, 'branding-config.json')
             if os.path.exists(branding_path):
                 with open(branding_path, 'r') as f:
                     return json.load(f)
@@ -1539,14 +1642,14 @@ Sitemap: {site_url}/sitemap.xml"""
     def save_branding_config(self, branding_data):
         """Save branding configuration and update static assets"""
         try:
-            branding_path = os.path.join(self.admin_dir, 'branding-config.json')
+            branding_path = os.path.join(self.state_dir, 'branding-config.json')
             
             # Save branding configuration to JSON file
             with open(branding_path, 'w', encoding='utf-8') as f:
                 json.dump(branding_data, f, indent=2)
             
             # Also update site-config.json branding section
-            site_config_path = os.path.join(self.admin_dir, 'site-config.json')
+            site_config_path = os.path.join(self.state_dir, 'site-config.json')
             if os.path.exists(site_config_path):
                 with open(site_config_path, 'r', encoding='utf-8') as f:
                     site_config = json.load(f)
@@ -1558,8 +1661,8 @@ Sitemap: {site_url}/sitemap.xml"""
                     json.dump(site_config, f, indent=2)
             
             # Save to database if available
-            if db:
-                db.set_site_config('branding', branding_data)
+            if self.db:
+                self.db.set_site_config('branding', branding_data)
                 print("✓ Branding saved to database")
             
             # UPDATE STATIC ASSETS - This is the key part!
@@ -1640,7 +1743,7 @@ Sitemap: {site_url}/sitemap.xml"""
         """Generate site-config.js with navigation and social media data"""
         try:
             # Load site configuration
-            site_config_path = os.path.join(self.admin_dir, 'site-config.json')
+            site_config_path = os.path.join(self.state_dir, 'site-config.json')
             if not os.path.exists(site_config_path):
                 return
             
@@ -1649,8 +1752,8 @@ Sitemap: {site_url}/sitemap.xml"""
             
             # Build navigation array - try database first
             navigation = []
-            if db:
-                db_nav_items = db.get_navigation_items(active_only=True)
+            if self.db:
+                db_nav_items = self.db.get_navigation_items(active_only=True)
                 if db_nav_items:
                     # Use database navigation
                     for item in db_nav_items:
@@ -1979,7 +2082,7 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
     def handle_navigation_add(self):
         """Handle POST /api/navigation - Add new navigation item"""
         try:
-            if not db:
+            if not self.db:
                 self.send_json_error(500, 'Database not available')
                 return
             
@@ -2003,7 +2106,7 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
                 return
             
             # Add to database
-            nav_id = db.add_navigation_item(
+            nav_id = self.db.add_navigation_item(
                 title=title,
                 url=url,
                 position=position,
@@ -2029,7 +2132,7 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
     def handle_navigation_update(self):
         """Handle PUT/POST /api/navigation/:id - Update navigation item"""
         try:
-            if not db:
+            if not self.db:
                 self.send_json_error(500, 'Database not available')
                 return
             
@@ -2047,7 +2150,7 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
             data = json.loads(post_data.decode('utf-8'))
             
             # Update in database (only provided fields)
-            success = db.update_navigation_item(
+            success = self.db.update_navigation_item(
                 nav_id=nav_id,
                 title=data.get('title'),
                 url=data.get('url'),
@@ -2077,7 +2180,7 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
     def handle_navigation_delete(self):
         """Handle DELETE /api/navigation/:id - Delete navigation item"""
         try:
-            if not db:
+            if not self.db:
                 self.send_json_error(500, 'Database not available')
                 return
             
@@ -2090,7 +2193,7 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
                 return
             
             # Delete from database
-            success = db.delete_navigation_item(nav_id)
+            success = self.db.delete_navigation_item(nav_id)
             
             if not success:
                 self.send_json_error(404, 'Navigation item not found')
@@ -2117,7 +2220,7 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
             accounts_data = json.loads(post_data.decode('utf-8'))
             
             # Save to site-config.json
-            site_config_path = os.path.join(self.admin_dir, 'site-config.json')
+            site_config_path = os.path.join(self.state_dir, 'site-config.json')
             site_config = {}
             if os.path.exists(site_config_path):
                 with open(site_config_path, 'r') as f:
@@ -2129,8 +2232,8 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
                 json.dump(site_config, f, indent=2)
             
             # Also save to database if available
-            if db:
-                db.set_site_config('social', accounts_data)
+            if self.db:
+                self.db.set_site_config('social', accounts_data)
             
             self.send_json_response({
                 'success': True,
@@ -2149,7 +2252,7 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
             settings_data = json.loads(post_data.decode('utf-8'))
             
             # Save to site-config.json
-            site_config_path = os.path.join(self.admin_dir, 'site-config.json')
+            site_config_path = os.path.join(self.state_dir, 'site-config.json')
             site_config = {}
             if os.path.exists(site_config_path):
                 with open(site_config_path, 'r') as f:
@@ -2162,11 +2265,11 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
                 json.dump(site_config, f, indent=2)
             
             # Also save to database if available
-            if db:
+            if self.db:
                 # Save each setting category to database
                 for category, values in settings_data.items():
                     for key, value in values.items():
-                        db.set_setting(category, key, value)
+                        self.db.set_setting(category, key, value)
             
             self.send_json_response({
                 'success': True,
@@ -2188,7 +2291,7 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
                 self.send_json_error(400, 'Invalid seed file path')
                 return
 
-            repo_root = os.path.dirname(os.path.dirname(self.admin_dir))
+            repo_root = self.site.repo_root
             candidates = [
                 os.path.join(repo_root, seed_file),
                 os.path.join(self.website_root, seed_file),
@@ -2436,13 +2539,13 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
         """Load social media accounts from config"""
         try:
             # Try database first
-            if db:
-                social_data = db.get_site_config('social')
+            if self.db:
+                social_data = self.db.get_site_config('social')
                 if social_data:
                     return social_data
             
             # Fallback to file
-            site_config_path = os.path.join(self.admin_dir, 'site-config.json')
+            site_config_path = os.path.join(self.state_dir, 'site-config.json')
             if os.path.exists(site_config_path):
                 with open(site_config_path, 'r') as f:
                     site_config = json.load(f)
@@ -2464,16 +2567,16 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
             settings = {}
             
             # Try database first
-            if db:
+            if self.db:
                 # Load settings by category
                 for category in ['aiProviders', 'content', 'social']:
-                    category_settings = db.get_site_config(f'settings_{category}')
+                    category_settings = self.db.get_site_config(f'settings_{category}')
                     if category_settings:
                         settings[category] = category_settings
             
             # Fallback to file
             if not settings:
-                site_config_path = os.path.join(self.admin_dir, 'site-config.json')
+                site_config_path = os.path.join(self.state_dir, 'site-config.json')
                 if os.path.exists(site_config_path):
                     with open(site_config_path, 'r') as f:
                         site_config = json.load(f)
@@ -2555,7 +2658,7 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
 
     def _get_repo_root(self):
         """Get the git repository root directory"""
-        return os.path.dirname(os.path.dirname(self.admin_dir))
+        return self.site.repo_root
 
     def _run_git(self, args, check=True):
         """Run a git command in the repo root and return the result"""
@@ -2691,7 +2794,7 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
         if not analytics_api:
             return page_html
         try:
-            return analytics_api.inject(page_html, analytics_api.load_settings(self.admin_dir))
+            return analytics_api.inject(page_html, analytics_api.load_settings(self.state_dir))
         except Exception as e:
             print(f"⚠️  Analytics injection skipped: {e}")
             return page_html
@@ -2721,7 +2824,7 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
         if not self._same_origin():
             self._analytics_json(403, {'error': 'cross-origin request refused'})
             return
-        settings = analytics_api.load_settings(self.admin_dir)
+        settings = analytics_api.load_settings(self.state_dir)
         query = parse_qs(parsed_path.query)
         if parsed_path.path == '/api/analytics/config':
             self._analytics_json(200, analytics_api.public_settings(settings))
@@ -2748,10 +2851,10 @@ body { font-family: 'Montserrat', system-ui, sans-serif; }"""
             length = int(self.headers.get('Content-Length') or 0)
             data = json.loads(self.rfile.read(length).decode('utf-8') or '{}') if length else {}
             if self.path == '/api/analytics/config':
-                saved = analytics_api.save_settings(self.admin_dir, data)
+                saved = analytics_api.save_settings(self.state_dir, data)
                 self._analytics_json(200, {'success': True, 'settings': analytics_api.public_settings(saved)})
             elif self.path == '/api/analytics/seed-sample':
-                site, n = analytics_api.seed_sample(analytics_api.load_settings(self.admin_dir))
+                site, n = analytics_api.seed_sample(analytics_api.load_settings(self.state_dir))
                 self._analytics_json(200, {'success': True, 'site': site, 'views': n})
             else:
                 self._analytics_json(404, {'error': 'Analytics endpoint not found'})
@@ -2793,28 +2896,22 @@ def start_forgeweb_server(port=8000, host='localhost'):
         server = HTTPServer((host, port), ForgeWebHandler)
         server.server_port = port  # Store port for handlers to access
         
-        # Create a temporary handler to get paths
-        class PathHandler(ForgeWebHandler):
-            def __init__(self):
-                self.admin_dir = os.path.dirname(os.path.abspath(__file__))
-                forge_web_dir = os.path.dirname(self.admin_dir)
-                repo_root = os.path.dirname(forge_web_dir)
-                # Always report docs/ as the website root (GitHub Pages branch deploy)
-                self.website_root = os.path.join(repo_root, 'docs')
-        
-        path_info = PathHandler()
-        repo_root = os.path.dirname(os.path.dirname(path_info.admin_dir))
-        
+        sites = ForgeWebHandler.sites = SiteManager()
+        if sites.multi:
+            listing = '\n'.join(f'   {s.id:<22} {s.website_root}' for s in sites.all())
+            layout = f"""📂 Sites in {sites.sites_dir}:
+{listing or '   (none yet: clone a site repo into this folder)'}"""
+        else:
+            site = sites.get()
+            layout = f"""📂 Directory Structure:
+   Repository Root:     {site.repo_root}/
+   ➡️  Your pages save to: {site.website_root}/
+   ➡️  ForgeWeb excluded via .gitignore"""
+
         print(f"""
 🚀 ForgeWeb Server Running!
 
-📂 Directory Structure:
-   Repository Root:     {repo_root}/
-   ├── ForgeWeb/        (admin tools, not deployed)
-   └── docs/            (your content, deployed to GitHub Pages)
-   
-   ➡️  Your pages save to: {path_info.website_root}/
-   ➡️  ForgeWeb excluded via .gitignore
+{layout}
 
 🌐 Admin Dashboard:
    http://{host}:{port}/admin/
@@ -2841,7 +2938,8 @@ Press Ctrl+C to stop the server.
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='ForgeWeb Local Server')
-    parser.add_argument('--port', type=int, default=8000, help='Port number (default: 8000)')
+    parser.add_argument('--port', type=int, default=int(os.getenv('PORT') or 8000),
+                        help='Port number (default: PORT from .env, or 8000)')
     parser.add_argument('--host', default='localhost', help='Host address (default: localhost)')
     
     args = parser.parse_args()

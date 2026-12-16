@@ -101,7 +101,7 @@ body.resizing .CodeMirror {
                             id="popoutAiHelper" 
                             class="text-white hover:text-gray-200 text-xs px-2 py-1 rounded hover:bg-white hover:bg-opacity-20 transition-colors"
                             title="Open Settings Page"
-                            onclick="window.open('/admin/settings.html','_blank')"
+                            onclick="window.open(fwUrl('/admin/settings.html'),'_blank')"
                         >
                             ↗️
                         </button>
@@ -571,7 +571,7 @@ body.resizing .CodeMirror {
                 }
 
                 // Fallback: local template-based response
-                const designSystem = localStorage.getItem('forgeweb_design_system') || 'tailwind';
+                const designSystem = localStorage.getItem(fwKey('forgeweb_design_system')) || 'tailwind';
                 const designConfig = await this.getDesignSystemConfig();
                 const htmlAnalysis = this.analyzeHtml(currentHtml);
 
@@ -615,9 +615,9 @@ body.resizing .CodeMirror {
                 
                 // Fallback to localStorage
                 return {
-                    system: localStorage.getItem('forgeweb_design_system') || 'tailwind',
-                    cdn_urls: localStorage.getItem('forgeweb_template_cdn') ? [localStorage.getItem('forgeweb_template_cdn')] : [],
-                    body_classes: localStorage.getItem('forgeweb_template_bodyclass') || ''
+                    system: localStorage.getItem(fwKey('forgeweb_design_system')) || 'tailwind',
+                    cdn_urls: localStorage.getItem(fwKey('forgeweb_template_cdn')) ? [localStorage.getItem(fwKey('forgeweb_template_cdn'))] : [],
+                    body_classes: localStorage.getItem(fwKey('forgeweb_template_bodyclass')) || ''
                 };
             }
 
@@ -1375,7 +1375,7 @@ All code uses ${context.framework} and will be inserted directly into your edito
                 this.currentFile = '';
                 this.editor = null;
                 this.fileManager = typeof FileManager !== 'undefined' ? new FileManager() : null;
-                this.recentFiles = JSON.parse(localStorage.getItem('forgeweb-recent-pages') || '[]');
+                this.recentFiles = JSON.parse(localStorage.getItem(fwKey('forgeweb-recent-pages')) || '[]');
                 this.initializeEditor();
                 this.bindEvents();
                 this.updateRecentFiles();
@@ -1447,7 +1447,7 @@ All code uses ${context.framework} and will be inserted directly into your edito
 
                 const openBtn = document.getElementById('openNewTab');
                 if (openBtn) openBtn.addEventListener('click', () => {
-                    if (this.currentFile) window.open(`../${this.currentFile}`, '_blank');
+                    if (this.currentFile) window.open(fwUrl(`/${this.currentFile}`), '_blank');
                 });
 
                 const metaBtn = document.getElementById('updateMetadata');
@@ -1593,7 +1593,7 @@ All code uses ${context.framework} and will be inserted directly into your edito
                     });
                     if (response.ok) {
                         const result = await response.json();
-                        iframe.src = `/${result.previewFile}?t=${Date.now()}`;
+                        iframe.src = fwUrl(`/${result.previewFile}?t=${Date.now()}`);
                     } else {
                         this.updatePreviewFallback(html);
                     }
@@ -1658,7 +1658,7 @@ All code uses ${context.framework} and will be inserted directly into your edito
                 this.recentFiles = this.recentFiles.filter(f => f !== filename);
                 this.recentFiles.unshift(filename);
                 if (this.recentFiles.length > 5) this.recentFiles = this.recentFiles.slice(0, 5);
-                localStorage.setItem('forgeweb-recent-pages', JSON.stringify(this.recentFiles));
+                localStorage.setItem(fwKey('forgeweb-recent-pages'), JSON.stringify(this.recentFiles));
                 this.updateRecentFiles();
             }
 

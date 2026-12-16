@@ -4,6 +4,36 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}ForgeWeb Admin{% endblock %}</title>
+    <script>
+        // The site this page was opened for ('' in a single-site install). Every API call
+        // carries it, so this page keeps writing to its own site even if another tab switches.
+        const FW_SITE = {{ site_id | default('') | tojson }};
+        function fwKey(key) { return FW_SITE ? `${key}:${FW_SITE}` : key; }
+        function fwUrl(path) {
+            if (!FW_SITE) return path;
+            return path + (path.includes('?') ? '&' : '?') + 'fw_site=' + encodeURIComponent(FW_SITE);
+        }
+        if (FW_SITE) {
+            const plainFetch = window.fetch.bind(window);
+            window.fetch = (input, init = {}) => {
+                const target = new URL(input instanceof Request ? input.url : input, window.location.href);
+                if (target.origin !== window.location.origin) return plainFetch(input, init);
+                const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+                headers.set('X-ForgeWeb-Site', FW_SITE);
+                return plainFetch(input, { ...init, headers });
+            };
+            // Same for links: clicking one in this tab opens it for this tab's site.
+            const keepSite = (event) => {
+                const link = event.target.closest && event.target.closest('a[href]');
+                if (!link || link.getAttribute('href').startsWith('#')) return;
+                const url = new URL(link.href, window.location.href);
+                if (url.origin !== window.location.origin || url.searchParams.has('fw_site')) return;
+                url.searchParams.set('fw_site', FW_SITE);
+                link.href = url.href;
+            };
+            for (const type of ['mousedown', 'click', 'contextmenu']) document.addEventListener(type, keepSite, true);
+        }
+    </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -30,7 +60,7 @@
 <body class="bg-gray-100" data-page="{% block page_id %}{% endblock %}">
     <div class="flex h-screen">
         <!-- Sidebar Navigation -->
-        <aside class="w-64 bg-gradient-to-b from-admin-primary to-admin-secondary text-white flex-shrink-0">
+        <aside class="w-64 overflow-y-auto bg-gradient-to-b from-admin-primary to-admin-secondary text-white flex-shrink-0">
             <div class="p-6">
                 <div class="flex items-center space-x-3 mb-8">
                     <img src="/media/buildly-logo.svg" alt="Buildly" class="w-10 h-10 object-contain" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
@@ -43,6 +73,16 @@
                     </div>
                 </div>
                 
+                {% if multi_site %}
+                <label for="site-switcher" class="block text-xs text-blue-200 mb-1">Site</label>
+                <select id="site-switcher" class="w-full mb-6 px-3 py-2 rounded-lg text-sm text-gray-900 bg-white"
+                        onchange="window.location.href = '/admin/?fw_site=' + encodeURIComponent(this.value)">
+                    {% for s in sites %}
+                    <option value="{{ s.id }}"{% if s.id == site_id %} selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+                {% endif %}
+
                 <nav class="space-y-2">
                     <a href="/admin/" class="flex items-center space-x-3 px-4 py-3 rounded-lg hover:bg-white hover:bg-opacity-10 transition-colors nav-item" data-page="dashboard">
                         <span>🏠</span>

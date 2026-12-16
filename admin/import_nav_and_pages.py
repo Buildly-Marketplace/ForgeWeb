@@ -7,6 +7,10 @@ import os
 import sqlite3
 from pathlib import Path
 
+from sites import site_from_args
+
+SITE = site_from_args()  # --site ID with several sites
+
 NAV_ITEMS = [
     {"title": "Home", "url": "/", "order": 1, "page_file": "docs/index.html"},
     {"title": "Store", "url": "/store/", "order": 2, "page_file": "docs/store/index.html"},
@@ -16,7 +20,7 @@ NAV_ITEMS = [
 ]
 
 def get_db():
-    db_path = os.path.join(os.path.dirname(__file__), 'forgeweb.db')
+    db_path = SITE.db_path
     return sqlite3.connect(db_path)
 
 def import_pages_and_nav(conn, base_path):
@@ -54,7 +58,7 @@ def import_pages_and_nav(conn, base_path):
     print(f"Navigation and pages updated for {len(NAV_ITEMS)} sections.")
 
 def main():
-    base = Path(__file__).parent.parent.parent
+    base = Path(SITE.repo_root)
     conn = get_db()
     import_pages_and_nav(conn, base)
     conn.close()

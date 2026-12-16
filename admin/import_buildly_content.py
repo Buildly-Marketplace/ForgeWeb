@@ -6,7 +6,7 @@ Scans all HTML pages and articles from the buildly-website root and registers
 them in the ForgeWeb SQLite database so they're manageable via the admin UI.
 
 Run from the ForgeWeb/admin directory:
-    cd ForgeWeb/admin && python import_buildly_content.py
+    cd ForgeWeb/admin && python import_buildly_content.py [--site ID]
 """
 
 import os
@@ -17,12 +17,15 @@ import json
 from pathlib import Path
 from datetime import datetime
 
-# Resolve the website root = docs/ inside the repo root
+from sites import site_from_args
+
+# The site being imported: its published folder and its admin database
 ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 FORGWEB_DIR = os.path.dirname(ADMIN_DIR)
-REPO_ROOT = os.path.dirname(FORGWEB_DIR)
-WEBSITE_ROOT = os.path.join(REPO_ROOT, 'docs')
-DB_PATH = os.path.join(ADMIN_DIR, 'forgeweb.db')
+SITE = site_from_args()
+REPO_ROOT = SITE.repo_root
+WEBSITE_ROOT = SITE.website_root
+DB_PATH = SITE.db_path
 
 # Pages to skip (not real content pages)
 SKIP_PAGES = {

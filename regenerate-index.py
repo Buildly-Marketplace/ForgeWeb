@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import sqlite3
+import sys
 from datetime import datetime
 
 # Paths
@@ -15,15 +16,18 @@ script_dir = os.path.dirname(os.path.abspath(__file__))
 admin_dir = os.path.join(script_dir, 'admin')
 templates_dir = os.path.join(script_dir, 'templates')
 assets_dir = os.path.join(script_dir, 'assets')
-website_root = os.path.join(os.path.dirname(script_dir), 'docs')
+sys.path.insert(0, admin_dir)
+from sites import site_from_args  # noqa: E402
+site = site_from_args()  # --site ID with several sites
+website_root = site.website_root
 
 # Load site configuration
-site_config_path = os.path.join(admin_dir, 'site-config.json')
+site_config_path = os.path.join(site.state_dir, 'site-config.json')
 with open(site_config_path, 'r', encoding='utf-8') as f:
     site_config = json.load(f)
 
 # Load branding configuration
-branding_config_path = os.path.join(admin_dir, 'branding-config.json')
+branding_config_path = os.path.join(site.state_dir, 'branding-config.json')
 if os.path.exists(branding_config_path):
     with open(branding_config_path, 'r', encoding='utf-8') as f:
         branding_config = json.load(f)
@@ -42,7 +46,7 @@ with open(base_template_path, 'r', encoding='utf-8') as f:
     base_template = f.read()
 
 # Generate navigation from database (source of truth)
-db_path = os.path.join(admin_dir, 'forgeweb.db')
+db_path = site.db_path
 nav_items_db = []
 logo_path = '/assets/logos/logo.png'
 

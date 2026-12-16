@@ -1,5 +1,8 @@
 # 📋 ForgeWeb Submodule Architecture - Quick Reference
 
+> Managing more than one site? Use one ForgeWeb for all of them instead of a submodule in
+> each: see [MULTI-SITE.md](MULTI-SITE.md).
+
 ## What Changed?
 
 ForgeWeb now uses a **Git submodule** structure instead of a separate `website/` directory. This is cleaner and follows standard Git practices.

@@ -26,6 +26,12 @@ admin/store_items.json
 admin/news_articles.json
 .forgeweb_control_config.json
 
+# Multi-site layout: site checkouts, their admin state, and a local registry
+/sites/
+/sites-data/
+/sites.yaml
+/sites.json
+
 # Python Virtual Environment
 venv/
 env/

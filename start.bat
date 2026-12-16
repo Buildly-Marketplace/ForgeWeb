@@ -61,7 +61,7 @@ if not exist "venv" (
     echo   - requests (for API calls^)
     echo   - python-dotenv (for configuration^)
     echo   - pillow (for image processing^)
-    pip install requests python-dotenv pillow --quiet
+    pip install requests python-dotenv pillow jinja2 pyyaml --quiet
     echo ✓ All packages installed
     
     echo.
